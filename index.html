@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LINEAR CITY SIMULATOR — Game Edukasi Matematika Kelas VIII</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    textarea, input { user-select: text; font-size: 16px !important; }
+    @media (min-width: 768px) {
+      textarea, input { font-size: 13px !important; }
+    }
+    .grid-bg {
+      background-size: 24px 24px;
+      background-image: 
+        linear-gradient(to right, rgba(30, 58, 138, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 58, 138, 0.08) 1px, transparent 1px);
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
+    .animate-float { animation: float 3s ease-in-out infinite; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.97); opacity: 0.95; }
+      50% { transform: scale(1.02); opacity: 1; }
+      100% { transform: scale(0.97); opacity: 0.95; }
+    }
+    .animate-mission-win { animation: pulse-ring 1.8s ease-in-out infinite; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="pb-16 md:pb-0">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // ==========================================
+    // KONFIGURASI AWAL GURU
+    // ==========================================
+    const DEFAULT_TEACHER_WA = '6281234567890'; // Ganti dengan nomor WA Anda (awalan 62)
+    const INITIAL_TEACHER_PASSWORD = 'GURU2026';
+
+    // ==========================================
+    // DATA 6 KAWASAN & MISI GAME (3 LEVEL)
+    // ==========================================
+    const DISTRICTS = [
+      {
+        id: 'coordinate-plaza',
+        number: 1,
+        title: 'Coordinate Plaza',
+        subtitle: 'Koordinat Kartesius & Posisi Titik',
+        color: 'bg-blue-700',
+        badge: 'Prasyarat',
+        description: 'Menempatkan 3 gedung fasilitas pada koordinat (x, y) yang tepat.',
+        objectives: [
+          'Menentukan posisi titik pada bidang koordinat Kartesius.',
+          'Membedakan nilai absis (sumbu X) dan ordinat (sumbu Y).',
+          'Memahami arti koordinat negatif pada empat kuadran.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Tempatkan Balai Kota A(2, 3), Sekolah B(4, 2), dan Taman C(-2, 3).',
+          2: 'Level Reguler: Tempatkan Balai Kota A(-3, 4), Sekolah B(4, -2), dan Taman C(-4, -3).',
+          3: 'Level Pengayaan: Tempatkan A(-5, 2), B(3, -4), dan C(0, -5) pada sumbu Y.'
+        },
+        discoveryQuestions: [
+          'Bagaimana cara mengetahui posisi bangunan dari titik pusat kota (0,0)?',
+          'Apa arti tanda negatif pada koordinat x atau y terhadap arah pergeseran?'
+        ],
+        lineHint: 'Geser koordinat X (kiri/kanan) dan Y (bawah/atas) hingga ketiga bangunan tepat di titik target!'
+      },
+      {
+        id: 'gradient-boulevard',
+        number: 2,
+        title: 'Gradient Boulevard',
+        subtitle: 'Gradien & Kemiringan Jalan',
+        color: 'bg-sky-600',
+        badge: 'Inti 1',
+        description: 'Mengatur titik awal A dan titik akhir B untuk mendapatkan kemiringan (gradien) jalan.',
+        objectives: [
+          'Menghitung gradien dari dua titik: m = (y₂ - y₁) / (x₂ - x₁).',
+          'Membedakan gradien positif, negatif, nol, dan tak terdefinisi.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Atur titik A(1, 2) dan titik B(3, 6) sehingga gradien jalan m = 2.',
+          2: 'Level Reguler: Buat jalan menurun dengan gradien negatif m = -1.5 (contoh A(-2, 4) ke B(2, -2)).',
+          3: 'Level Pengayaan: Buat jalan dengan gradien m = -2/3 atau uji garis vertikal (Δx = 0).'
+        },
+        discoveryQuestions: [
+          'Mengapa jalan semakin curam saat Δy lebih besar dari Δx?',
+          'Bagaimana arah jalan saat nilai gradien bertanda negatif?'
+        ],
+        lineHint: 'Perhatikan segitiga siku-siku Δx dan Δy di grafik! Mobil akan melaju mengikuti jalanmu.'
+      },
+      {
+        id: 'parallel-district',
+        number: 3,
+        title: 'Parallel District',
+        subtitle: 'Hubungan Dua Garis Sejajar',
+        color: 'bg-emerald-600',
+        badge: 'Inti 2',
+        description: 'Membangun dua jalur transportasi kembar yang sejajar (m₁ = m₂).',
+        objectives: [
+          'Menemukan syarat dua garis saling sejajar (m₁ = m₂).',
+          'Mengamati pengaruh konstanta c terhadap jarak dua jalan sejajar.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Jalan 1 adalah y = 2x + 1. Atur Jalan 2 agar sejajar dengan persamaan y = 2x - 3.',
+          2: 'Level Reguler: Atur Jalan 1 dengan m₁ = -1.5 dan buat Jalan 2 sejajar dengan konstanta berbeda.',
+          3: 'Level Pengayaan: Rancang dua jalan sejajar bergradien m = 0.5 dengan selisih konstanta 6.'
+        },
+        discoveryQuestions: [
+          'Apa syarat nilai gradien kedua jalan agar tidak pernah berpotongan?',
+          'Apa fungsi perbedaan nilai konstanta (c) pada dua garis sejajar?'
+        ],
+        lineHint: 'Samakan nilai m₁ dan m₂ dengan nilai konstanta c yang berbeda!'
+      },
+      {
+        id: 'intersection-city',
+        number: 4,
+        title: 'Intersection City',
+        subtitle: 'Persimpangan Tegak Lurus',
+        color: 'bg-orange-500',
+        badge: 'Inti 3',
+        description: 'Merancang persimpangan kota bersudut siku-siku 90° dengan syarat m₁ × m₂ = -1.',
+        objectives: [
+          'Menemukan hubungan gradien dua garis tegak lurus: m₁ × m₂ = -1.',
+          'Memahami kasus khusus garis horizontal dan vertikal.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Jalan 1 bergradien m₁ = 2. Atur gradien Jalan 2 menjadi m₂ = -0.5 agar sudutnya 90°.',
+          2: 'Level Reguler: Atur Jalan 1 dengan m₁ = -4 dan temukan nilai m₂ yang membuat persimpangan siku-siku.',
+          3: 'Level Pengayaan: Uji m₁ = 1.25 dan m₂ = -0.8, lalu coba mode garis vertikal & horizontal.'
+        },
+        discoveryQuestions: [
+          'Berapa hasil perkalian m₁ × m₂ saat kedua jalan membentuk sudut 90°?',
+          'Mengapa gradien dua garis tegak lurus selalu berlawanan tanda (+ dan -)?'
+        ],
+        lineHint: 'Kalikan m₁ dan m₂ hingga hasilnya tepat -1!'
+      },
+      {
+        id: 'function-park',
+        number: 5,
+        title: 'Function Park',
+        subtitle: 'Jalur Linear vs Nonlinear',
+        color: 'bg-teal-600',
+        badge: 'Eksplorasi',
+        description: 'Membandingkan jalur sepeda lurus (y = 2x + 1) dengan jalur melengkung (y = x²).',
+        objectives: [
+          'Membedakan grafik fungsi linear dan nonlinear.',
+          'Menganalisis pola perubahan nilai y pada tabel fungsi.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Geser titik uji x dari -2 hingga 2 dan amati perbedaan jalur lurus dan melengkung.',
+          2: 'Level Reguler: Temukan nilai x di mana y = 2x + 1 dan y = x² paling berdekatan (x = 2).',
+          3: 'Level Pengayaan: Analisis tabel selisih Δy untuk setiap kenaikan Δx = 1 pada kedua fungsi.'
+        },
+        discoveryQuestions: [
+          'Apa perbedaan utama bentuk grafik y = 2x + 1 dengan y = x²?',
+          'Bagaimana pola pertambahan nilai y pada fungsi linear dibanding nonlinear?'
+        ],
+        lineHint: 'Perhatikan tabel nilai! Jalur hijau bertambah tetap (+2), sedangkan jalur oranye melengkung.'
+      },
+      {
+        id: 'water-management',
+        number: 6,
+        title: 'Water Management District',
+        subtitle: 'Penerapan Kontekstual Persamaan Garis',
+        color: 'bg-indigo-700',
+        badge: 'Aplikasi',
+        description: 'Mengoperasikan menara air kota menggunakan model linear V(t) = mt + c.',
+        objectives: [
+          'Menafsirkan gradien sebagai laju perubahan volume air (liter/menit).',
+          'Menafsirkan konstanta c sebagai volume awal air dalam tangki.'
+        ],
+        missionsByLevel: {
+          1: 'Level Dasar: Dengan model V(t) = 20t + 100, atur waktu t = 10 menit hingga volume 300 Liter.',
+          2: 'Level Reguler: Atur debit m = 25 L/menit dan volume awal c = 50 L, lalu capai 350 Liter.',
+          3: 'Level Pengayaan: Rancang kombinasi debit (m) dan volume awal (c) agar penuh 500 Liter pada t = 15 menit.'
+        },
+        discoveryQuestions: [
+          'Apa arti gradien (m) pada persamaan V(t) = 20t + 100?',
+          'Apa arti konstanta (c) saat waktu t = 0 menit?'
+        ],
+        lineHint: 'Amati ketinggian air di tangki! Setiap menit air naik konstan sebesar nilai m.'
+      }
+    ];
+
+    // ==========================================
+    // BANK SOAL EVALUASI (15 SOAL)
+    // ==========================================
+    const EVALUATION_QUESTIONS = [
+      { id: 1, category: 'Fungsi Linear', districtId: 'coordinate-plaza', question: 'Sebuah gedung sekolah di Linear City terletak pada koordinat (-4, 3). Posisi gedung tersebut dari titik pusat kota (0, 0) adalah...', options: ['4 satuan ke kanan, 3 satuan ke atas', '4 satuan ke kiri, 3 satuan ke atas', '3 satuan ke kiri, 4 satuan ke atas', '4 satuan ke kiri, 3 satuan ke bawah'], answer: 1 },
+      { id: 2, category: 'Fungsi Linear', districtId: 'function-park', question: 'Manakah di antara persamaan jalur berikut yang merupakan persamaan garis lurus (fungsi linear)?', options: ['y = x² + 2', 'y = 3x - 5', 'y = 4/x', 'y = x³ - 1'], answer: 1 },
+      { id: 3, category: 'Fungsi Linear', districtId: 'function-park', question: 'Sebuah jalan mengikuti persamaan y = 2x + 3. Jika titik koordinat jalan berada pada x = 4, maka nilai y adalah...', options: ['8', '9', '11', '14'], answer: 2 },
+      { id: 4, category: 'Gradien', districtId: 'gradient-boulevard', question: 'Jalan di Gradient Boulevard menghubungkan titik A(1, 2) dan titik B(4, 8). Berapa gradien jalan tersebut?', options: ['1/2', '2', '3', '6'], answer: 1 },
+      { id: 5, category: 'Gradien', districtId: 'gradient-boulevard', question: 'Jika sebuah jalan raya menurun dari kiri ke kanan, maka nilai gradien jalan tersebut adalah...', options: ['Positif', 'Negatif', 'Nol', 'Tidak terdefinisi'], answer: 1 },
+      { id: 6, category: 'Gradien', districtId: 'gradient-boulevard', question: 'Sebuah jembatan mendatar sejajar dengan sumbu X memiliki persamaan y = 5. Berapakah gradien jembatan tersebut?', options: ['5', '1', '0', 'Tidak terdefinisi'], answer: 2 },
+      { id: 7, category: 'Persamaan Garis', districtId: 'gradient-boulevard', question: 'Persamaan jalan raya yang memiliki gradien -3 dan memotong sumbu Y di titik (0, 4) adalah...', options: ['y = 4x - 3', 'y = -3x + 4', 'y = 3x + 4', 'y = -3x - 4'], answer: 1 },
+      { id: 8, category: 'Persamaan Garis', districtId: 'gradient-boulevard', question: 'Diketahui persamaan jalan 2x + y - 6 = 0. Gradien jalan tersebut adalah...', options: ['2', '-2', '6', '-6'], answer: 1 },
+      { id: 9, category: 'Persamaan Garis', districtId: 'gradient-boulevard', question: 'Persamaan garis yang melalui titik (2, 5) dengan gradien 3 adalah...', options: ['y = 3x - 1', 'y = 3x + 1', 'y = 3x + 5', 'y = 2x + 3'], answer: 0 },
+      { id: 10, category: 'Sejajar & Tegak Lurus', districtId: 'parallel-district', question: 'Jalan A memiliki persamaan y = 4x - 2. Jika Jalan B sejajar dengan Jalan A, maka gradien Jalan B adalah...', options: ['-4', '-1/4', '1/4', '4'], answer: 3 },
+      { id: 11, category: 'Sejajar & Tegak Lurus', districtId: 'intersection-city', question: 'Di Intersection City, Jalan Utama bergradien m₁ = 2. Agar Jalan Kedua tegak lurus (90°), gradien m₂ harus bernilai...', options: ['2', '-2', '1/2', '-1/2'], answer: 3 },
+      { id: 12, category: 'Sejajar & Tegak Lurus', districtId: 'intersection-city', question: 'Pasangan persamaan jalan berikut yang saling berpotongan tegak lurus adalah...', options: ['y = 3x + 1 dan y = 3x - 4', 'y = 2x + 1 dan y = -2x + 1', 'y = 3x + 2 dan y = -1/3 x + 5', 'y = x + 2 dan y = x - 2'], answer: 2 },
+      { id: 13, category: 'Kontekstual & Nonlinear', districtId: 'water-management', question: 'Pengisian menara air mengikuti V(t) = 25t + 150 (V liter, t menit). Arti bilangan 150 adalah...', options: ['Kecepatan air 150 liter/menit', 'Volume awal air di tangki sebelum diisi adalah 150 liter', 'Tangki penuh dalam 150 menit', 'Volume air berkurang 150 liter'], answer: 1 },
+      { id: 14, category: 'Kontekstual & Nonlinear', districtId: 'water-management', question: 'Menggunakan model tangki air V(t) = 20t + 100, berapa volume air setelah keran dibuka 8 menit?', options: ['160 liter', '180 liter', '260 liter', '300 liter'], answer: 2 },
+      { id: 15, category: 'Kontekstual & Nonlinear', districtId: 'function-park', question: 'Mengapa grafik jalur y = x² di Function Park berbentuk kurva melengkung dan bukan garis lurus?', options: ['Karena memiliki konstanta nol', 'Karena laju perubahan nilai y tidak tetap untuk setiap kenaikan x', 'Karena nilai x selalu positif', 'Karena gradiennya negatif'], answer: 1 }
+    ];
+
+    // ==========================================
+    // MASKOT LINE (SVG INTERAKTIF)
+    // ==========================================
+    const LineMascot = ({ mood = 'happy', size = 48 }) => (
+      <div className="relative inline-flex items-center justify-center animate-float select-none shrink-0" style={{ width: size, height: size }}>
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md">
+          <line x1="50" y1="18" x2="50" y2="6" stroke="#f97316" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="50" cy="6" r="5" fill="#38bdf8" />
+          <rect x="20" y="20" width="60" height="56" rx="16" fill="#1e3a8a" stroke="#38bdf8" strokeWidth="4" />
+          <rect x="28" y="30" width="44" height="30" rx="8" fill="#0f172a" />
+          <circle cx="40" cy="43" r="4.5" fill="#38bdf8" />
+          <circle cx="60" cy="43" r="4.5" fill="#38bdf8" />
+          {mood === 'win' ? (
+            <path d="M 36 50 Q 50 60 64 50" stroke="#22c55e" strokeWidth="4" fill="none" strokeLinecap="round" />
+          ) : (
+            <path d="M 38 52 L 50 55 L 62 49" stroke="#22c55e" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          )}
+          <ellipse cx="50" cy="86" rx="22" ry="5" fill="#94a3b8" opacity="0.5" />
+        </svg>
+      </div>
+    );
+
+    // ==========================================
+    // GRAFIK KARTESIUS DINAMIS (RESPONSIF HP)
+    // ==========================================
+    const DynamicMathGraph = ({ district, params, targetTargets }) => {
+      const size = 280;
+      const range = 8;
+      const step = size / (range * 2);
+      const center = size / 2;
+
+      const toSvgX = (x) => center + x * step;
+      const toSvgY = (y) => center - y * step;
+
+      const renderLine = (m, c, color, label = '') => {
+        const x1 = -range, y1 = m * x1 + c;
+        const x2 = range, y2 = m * x2 + c;
+        return (
+          <g>
+            <line x1={toSvgX(x1)} y1={toSvgY(y1)} x2={toSvgX(x2)} y2={toSvgY(y2)} stroke={color} strokeWidth="3" />
+            {label && (
+              <text x={toSvgX(3.2)} y={Math.max(14, Math.min(size - 10, toSvgY(m * 3.2 + c) - 8))} fill={color} fontSize="11" fontWeight="bold">
+                {label}
+              </text>
+            )}
+          </g>
+        );
+      };
+
+      const renderParabola = () => {
+        let points = [];
+        for (let x = -3; x <= 3; x += 0.2) {
+          const y = x * x;
+          if (y <= range) points.push(`${toSvgX(x)},${toSvgY(y)}`);
+        }
+        return <polyline fill="none" stroke="#f97316" strokeWidth="3" points={points.join(' ')} />;
+      };
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col items-center">
+          <div className="w-full flex justify-between items-center mb-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-blue-950">Grafik Kartesius Live</span>
+            <span className="text-[11px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-mono font-bold">Grid 1:1</span>
+          </div>
+          <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[300px] aspect-square bg-slate-50 rounded-xl border border-slate-300 overflow-hidden">
+            {Array.from({ length: range * 2 + 1 }, (_, i) => i - range).map((val) => (
+              <g key={val}>
+                <line x1={toSvgX(val)} y1={0} x2={toSvgX(val)} y2={size} stroke={val === 0 ? "#1e3a8a" : "#cbd5e1"} strokeWidth={val === 0 ? "2" : "1"} />
+                <line x1={0} y1={toSvgY(val)} x2={size} y2={toSvgY(val)} stroke={val === 0 ? "#1e3a8a" : "#cbd5e1"} strokeWidth={val === 0 ? "2" : "1"} />
+                {val !== 0 && val % 2 === 0 && (
+                  <>
+                    <text x={toSvgX(val) - 5} y={center + 12} fontSize="9" fill="#64748b">{val}</text>
+                    <text x={center + 4} y={toSvgY(val) + 3} fontSize="9" fill="#64748b">{val}</text>
+                  </>
+                )}
+              </g>
+            ))}
+            <text x={size - 12} y={center - 6} fontSize="11" fontWeight="bold" fill="#1e3a8a">X</text>
+            <text x={center + 6} y={14} fontSize="11" fontWeight="bold" fill="#1e3a8a">Y</text>
+
+            {district.id === 'coordinate-plaza' && (
+              <>
+                {targetTargets && targetTargets.map((t, idx) => (
+                  <g key={`t-${idx}`}>
+                    <circle cx={toSvgX(t.x)} cy={toSvgY(t.y)} r="9" fill="none" stroke="#f97316" strokeWidth="2" strokeDasharray="3,2" />
+                  </g>
+                ))}
+                {params.buildings.map((b, idx) => (
+                  <g key={idx}>
+                    <line x1={toSvgX(b.x)} y1={center} x2={toSvgX(b.x)} y2={toSvgY(b.y)} stroke="#94a3b8" strokeDasharray="3,3" />
+                    <line x1={center} y1={toSvgY(b.y)} x2={toSvgX(b.x)} y2={toSvgY(b.y)} stroke="#94a3b8" strokeDasharray="3,3" />
+                    <circle cx={toSvgX(b.x)} cy={toSvgY(b.y)} r="6" fill={b.color} stroke="#fff" strokeWidth="2" />
+                    <text x={toSvgX(b.x) + 8} y={toSvgY(b.y) - 6} fontSize="11" fontWeight="bold" fill="#0f172a">
+                      {b.label}({b.x},{b.y})
+                    </text>
+                  </g>
+                ))}
+              </>
+            )}
+
+            {district.id === 'gradient-boulevard' && (
+              <>
+                <polygon
+                  points={`${toSvgX(params.p1.x)},${toSvgY(params.p1.y)} ${toSvgX(params.p2.x)},${toSvgY(params.p1.y)} ${toSvgX(params.p2.x)},${toSvgY(params.p2.y)}`}
+                  fill="rgba(56, 189, 248, 0.22)" stroke="#0284c7" strokeDasharray="4,3"
+                />
+                {params.p1.x === params.p2.x ? (
+                  <line x1={toSvgX(params.p1.x)} y1={0} x2={toSvgX(params.p1.x)} y2={size} stroke="#ef4444" strokeWidth="3" />
+                ) : (
+                  renderLine((params.p2.y - params.p1.y) / (params.p2.x - params.p1.x), params.p1.y - ((params.p2.y - params.p1.y) / (params.p2.x - params.p1.x)) * params.p1.x, '#0284c7')
+                )}
+                <circle cx={toSvgX(params.p1.x)} cy={toSvgY(params.p1.y)} r="6" fill="#1e3a8a" />
+                <text x={toSvgX(params.p1.x) - 24} y={toSvgY(params.p1.y) + 16} fontSize="11" fontWeight="bold" fill="#1e3a8a">A({params.p1.x},{params.p1.y})</text>
+                <circle cx={toSvgX(params.p2.x)} cy={toSvgY(params.p2.y)} r="6" fill="#f97316" />
+                <text x={toSvgX(params.p2.x) + 8} y={toSvgY(params.p2.y) - 6} fontSize="11" fontWeight="bold" fill="#f97316">B({params.p2.x},{params.p2.y})</text>
+              </>
+            )}
+
+            {district.id === 'parallel-district' && (
+              <>
+                {renderLine(params.m1, params.c1, '#1e3a8a', 'Jalan 1')}
+                {renderLine(params.m2, params.c2, '#10b981', 'Jalan 2')}
+              </>
+            )}
+
+            {district.id === 'intersection-city' && (
+              <>
+                {params.verticalMode ? (
+                  <>
+                    <line x1={0} y1={toSvgY(1)} x2={size} y2={toSvgY(1)} stroke="#1e3a8a" strokeWidth="3" />
+                    <line x1={toSvgX(2)} y1={0} x2={toSvgX(2)} y2={size} stroke="#f97316" strokeWidth="3" />
+                    <rect x={toSvgX(2)} y={toSvgY(1) - 12} width="12" height="12" fill="none" stroke="#10b981" strokeWidth="2.5" />
+                  </>
+                ) : (
+                  <>
+                    {renderLine(params.m1, 0, '#1e3a8a', 'Jalan 1')}
+                    {renderLine(params.m2, 0, '#f97316', 'Jalan 2')}
+                    {Math.abs(params.m1 * params.m2 + 1) < 0.05 && (
+                      <g>
+                        <circle cx={center} cy={center} r="15" fill="rgba(16, 185, 129, 0.25)" stroke="#10b981" strokeWidth="2" />
+                        <text x={center + 14} y={center - 10} fontSize="11" fontWeight="bold" fill="#059669">90°</text>
+                      </g>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+
+            {district.id === 'function-park' && (
+              <>
+                {renderLine(2, 1, '#10b981', 'Linear')}
+                {renderParabola()}
+                <circle cx={toSvgX(params.testX)} cy={toSvgY(2 * params.testX + 1)} r="5.5" fill="#10b981" stroke="#fff" strokeWidth="1.5" />
+                {params.testX * params.testX <= range && (
+                  <circle cx={toSvgX(params.testX)} cy={toSvgY(params.testX * params.testX)} r="5.5" fill="#f97316" stroke="#fff" strokeWidth="1.5" />
+                )}
+              </>
+            )}
+
+            {district.id === 'water-management' && (() => {
+              const maxT = 15, maxV = 500;
+              const mapT = (t) => 30 + (t / maxT) * (size - 50);
+              const mapV = (v) => size - 30 - (v / maxV) * (size - 50);
+              const v0 = params.cWater;
+              const vEnd = params.mWater * maxT + params.cWater;
+              const curV = params.mWater * params.timeT + params.cWater;
+              return (
+                <g>
+                  <rect x="0" y="0" width={size} height={size} fill="#f8fafc" />
+                  <line x1="30" y1={size - 30} x2={size - 10} y2={size - 30} stroke="#1e3a8a" strokeWidth="2" />
+                  <line x1="30" y1={size - 30} x2="30" y2="15" stroke="#1e3a8a" strokeWidth="2" />
+                  <text x={size - 55} y={size - 12} fontSize="10" fontWeight="bold" fill="#1e3a8a">Waktu (t)</text>
+                  <text x="10" y="14" fontSize="10" fontWeight="bold" fill="#1e3a8a">Volume (L)</text>
+                  <line x1={mapT(0)} y1={mapV(v0)} x2={mapT(maxT)} y2={mapV(Math.min(vEnd, maxV))} stroke="#0284c7" strokeWidth="3" />
+                  <circle cx={mapT(params.timeT)} cy={mapV(Math.min(curV, maxV))} r="6" fill="#f97316" />
+                  <text x={Math.min(size - 85, mapT(params.timeT) + 6)} y={Math.max(25, mapV(Math.min(curV, maxV)) - 8)} fontSize="10" fontWeight="bold" fill="#0f172a">
+                    ({params.timeT}m, {curV}L)
+                  </text>
+                </g>
+              );
+            })()}
+          </svg>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // GAME VIEWPORT 3D ISOMETRIK + TOUCH SUPPORT HP
+    // ==========================================
+    const City3DViewport = ({ district, params, targetTargets, showGrid, mode2D, setMode2D }) => {
+      const mountRef = useRef(null);
+      const sceneDataRef = useRef({});
+      const carStateRef = useRef({ progress: 0, pathStart: null, pathEnd: null });
+
+      useEffect(() => {
+        if (mode2D || !mountRef.current || typeof THREE === 'undefined') return;
+
+        const width = mountRef.current.clientWidth || 320;
+        const height = mountRef.current.clientHeight || 300;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xdbeafe);
+
+        const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        mountRef.current.innerHTML = '';
+        mountRef.current.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+        dirLight.position.set(12, 22, 14);
+        scene.add(dirLight);
+
+        const ground = new THREE.Mesh(
+          new THREE.BoxGeometry(18, 0.8, 18),
+          new THREE.MeshLambertMaterial({ color: 0x86efac })
+        );
+        ground.position.y = -0.42;
+        scene.add(ground);
+
+        const baseRim = new THREE.Mesh(
+          new THREE.BoxGeometry(18.4, 0.4, 18.4),
+          new THREE.MeshLambertMaterial({ color: 0x64748b })
+        );
+        baseRim.position.y = -0.75;
+        scene.add(baseRim);
+
+        const gridHelper = new THREE.GridHelper(16, 16, 0x1e3a8a, 0x64748b);
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
+
+        const xAxis = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.06, 0.1), new THREE.MeshBasicMaterial({ color: 0x1e3a8a }));
+        xAxis.position.y = 0.03;
+        const zAxis = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 16.2), new THREE.MeshBasicMaterial({ color: 0x1e3a8a }));
+        zAxis.position.y = 0.03;
+        scene.add(xAxis, zAxis);
+
+        const carGroup = new THREE.Group();
+        const carBody = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.3, 0.4), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+        carBody.position.y = 0.25;
+        const carCabin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.34), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+        carCabin.position.set(-0.05, 0.48, 0);
+        carGroup.add(carBody, carCabin);
+        scene.add(carGroup);
+
+        const dynamicGroup = new THREE.Group();
+        scene.add(dynamicGroup);
+
+        let isDragging = false;
+        let prevPointer = { x: 0, y: 0 };
+        let angle = Math.PI / 4;
+        let radius = 21;
+        let camHeight = 14.5;
+
+        const updateCamera = () => {
+          camera.position.x = radius * Math.cos(angle);
+          camera.position.z = radius * Math.sin(angle);
+          camera.position.y = camHeight;
+          camera.lookAt(0, 0, 0);
+        };
+        updateCamera();
+
+        sceneDataRef.current = {
+          scene, camera, renderer, dynamicGroup, gridHelper, carGroup, updateCamera,
+          getState: () => ({ angle, radius, camHeight }),
+          setState: (s) => { angle = s.angle; radius = s.radius; camHeight = s.camHeight; updateCamera(); }
+        };
+
+        // Mouse events
+        const onMouseDown = (e) => { isDragging = true; prevPointer = { x: e.clientX, y: e.clientY }; };
+        const onMouseUp = () => { isDragging = false; };
+        const onMouseMove = (e) => {
+          if (!isDragging) return;
+          angle += (e.clientX - prevPointer.x) * 0.01;
+          camHeight = Math.max(6, Math.min(24, camHeight + (e.clientY - prevPointer.y) * 0.05));
+          updateCamera();
+          prevPointer = { x: e.clientX, y: e.clientY };
+        };
+
+        // Touch events (HP)
+        const onTouchStart = (e) => {
+          if (e.touches.length === 1) {
+            isDragging = true;
+            prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }
+        };
+        const onTouchEnd = () => { isDragging = false; };
+        const onTouchMove = (e) => {
+          if (!isDragging || e.touches.length !== 1) return;
+          angle += (e.touches[0].clientX - prevPointer.x) * 0.012;
+          camHeight = Math.max(6, Math.min(24, camHeight + (e.touches[0].clientY - prevPointer.y) * 0.06));
+          updateCamera();
+          prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        };
+
+        const onWheel = (e) => {
+          radius = Math.max(10, Math.min(34, radius + e.deltaY * 0.01));
+          updateCamera();
+        };
+
+        const dom = renderer.domElement;
+        dom.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('mousemove', onMouseMove);
+        dom.addEventListener('touchstart', onTouchStart, { passive: true });
+        window.addEventListener('touchend', onTouchEnd);
+        dom.addEventListener('touchmove', onTouchMove, { passive: true });
+        dom.addEventListener('wheel', onWheel, { passive: true });
+
+        let animId;
+        const animate = () => {
+          animId = requestAnimationFrame(animate);
+          const cs = carStateRef.current;
+          if (cs.pathStart && cs.pathEnd) {
+            carGroup.visible = true;
+            cs.progress += 0.006;
+            if (cs.progress > 1) cs.progress = 0;
+            carGroup.position.lerpVectors(cs.pathStart, cs.pathEnd, cs.progress);
+            carGroup.lookAt(cs.pathEnd);
+            carGroup.rotateY(Math.PI / 2);
+          } else {
+            carGroup.visible = false;
+          }
+          renderer.render(scene, camera);
+        };
+        animate();
+
+        const handleResize = () => {
+          if (!mountRef.current) return;
+          camera.aspect = mountRef.current.clientWidth / mountRef.current.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
+        };
+        window.addEventListener('resize', handleResize);
+
+        return () => {
+          cancelAnimationFrame(animId);
+          dom.removeEventListener('mousedown', onMouseDown);
+          window.removeEventListener('mouseup', onMouseUp);
+          window.removeEventListener('mousemove', onMouseMove);
+          dom.removeEventListener('touchstart', onTouchStart);
+          window.removeEventListener('touchend', onTouchEnd);
+          dom.removeEventListener('touchmove', onTouchMove);
+          dom.removeEventListener('wheel', onWheel);
+          window.removeEventListener('resize', handleResize);
+        };
+      }, [mode2D]);
+
+      useEffect(() => {
+        if (mode2D || !sceneDataRef.current.dynamicGroup) return;
+        const { dynamicGroup, gridHelper } = sceneDataRef.current;
+        gridHelper.visible = showGrid;
+        carStateRef.current.pathStart = null;
+        carStateRef.current.pathEnd = null;
+
+        while (dynamicGroup.children.length > 0) dynamicGroup.remove(dynamicGroup.children[0]);
+
+        const createRoad3D = (m, c, colorHex, setCarPath = false) => {
+          let pts = [];
+          for (let x = -7.5; x <= 7.5; x += 0.25) {
+            const y = m * x + c;
+            if (y >= -7.5 && y <= 7.5) pts.push(new THREE.Vector3(x, 0.08, -y));
+          }
+          if (pts.length < 2) return;
+          const p1 = pts[0];
+          const p2 = pts[pts.length - 1];
+          const dist = p1.distanceTo(p2);
+
+          const road = new THREE.Mesh(
+            new THREE.BoxGeometry(dist, 0.12, 0.85),
+            new THREE.MeshLambertMaterial({ color: colorHex })
+          );
+          road.position.copy(p1).add(p2).multiplyScalar(0.5);
+          road.lookAt(p2);
+          road.rotateY(Math.PI / 2);
+          dynamicGroup.add(road);
+
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(dist * 0.96, 0.13, 0.08),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+          );
+          stripe.position.copy(road.position);
+          stripe.rotation.copy(road.rotation);
+          dynamicGroup.add(stripe);
+
+          if (setCarPath) {
+            carStateRef.current.pathStart = p1.clone().setY(0.12);
+            carStateRef.current.pathEnd = p2.clone().setY(0.12);
+          }
+        };
+
+        const createBuilding3D = (x, y, height, colorHex) => {
+          const bMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, height, 1.1),
+            new THREE.MeshLambertMaterial({ color: colorHex })
+          );
+          bMesh.position.set(x, height / 2, -y);
+          dynamicGroup.add(bMesh);
+
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(0.85, 0.55, 4),
+            new THREE.MeshLambertMaterial({ color: 0xf97316 })
+          );
+          roof.position.set(x, height + 0.28, -y);
+          roof.rotation.y = Math.PI / 4;
+          dynamicGroup.add(roof);
+        };
+
+        if (district.id === 'coordinate-plaza') {
+          if (targetTargets) {
+            targetTargets.forEach((t) => {
+              const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.65, 0.85, 24),
+                new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+              );
+              ring.rotation.x = Math.PI / 2;
+              ring.position.set(t.x, 0.05, -t.y);
+              dynamicGroup.add(ring);
+            });
+          }
+          params.buildings.forEach((b, idx) => {
+            const colors = [0x1d4ed8, 0x0284c7, 0x10b981];
+            createBuilding3D(b.x, b.y, 1.8 + idx * 0.45, colors[idx % colors.length]);
+          });
+        } else if (district.id === 'gradient-boulevard') {
+          const { p1, p2 } = params;
+          if (p1.x === p2.x) {
+            const vRoad = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 15), new THREE.MeshLambertMaterial({ color: 0xef4444 }));
+            vRoad.position.set(p1.x, 0.08, 0);
+            dynamicGroup.add(vRoad);
+          } else {
+            const m = (p2.y - p1.y) / (p2.x - p1.x);
+            const c = p1.y - m * p1.x;
+            createRoad3D(m, c, 0x334155, true);
+          }
+          const markerA = new THREE.Mesh(new THREE.SphereGeometry(0.38), new THREE.MeshLambertMaterial({ color: 0x1e3a8a }));
+          markerA.position.set(p1.x, 0.42, -p1.y);
+          const markerB = new THREE.Mesh(new THREE.SphereGeometry(0.38), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+          markerB.position.set(p2.x, 0.42, -p2.y);
+          dynamicGroup.add(markerA, markerB);
+        } else if (district.id === 'parallel-district') {
+          createRoad3D(params.m1, params.c1, 0x1e3a8a, true);
+          createRoad3D(params.m2, params.c2, 0x10b981, false);
+          createBuilding3D(-4, 4, 2.2, 0x38bdf8);
+          createBuilding3D(4, -4, 1.9, 0x0284c7);
+        } else if (district.id === 'intersection-city') {
+          if (params.verticalMode) {
+            const r1 = new THREE.Mesh(new THREE.BoxGeometry(15, 0.14, 0.85), new THREE.MeshLambertMaterial({ color: 0x1e3a8a }));
+            r1.position.set(0, 0.08, -1);
+            const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 15), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+            r2.position.set(2, 0.08, 0);
+            dynamicGroup.add(r1, r2);
+          } else {
+            createRoad3D(params.m1, 0, 0x1e3a8a, true);
+            createRoad3D(params.m2, 0, 0xf97316, false);
+          }
+          createBuilding3D(-3.5, 3.5, 2.5, 0x3b82f6);
+          createBuilding3D(3.5, -3.5, 2.0, 0x10b981);
+        } else if (district.id === 'function-park') {
+          createRoad3D(2, 1, 0x10b981, true);
+          for (let x = -2.5; x < 2.5; x += 0.25) {
+            const y1 = x * x, nx = x + 0.25, y2 = nx * nx;
+            const p1 = new THREE.Vector3(x, 0.1, -y1), p2 = new THREE.Vector3(nx, 0.1, -y2);
+            const seg = new THREE.Mesh(
+              new THREE.BoxGeometry(p1.distanceTo(p2) + 0.1, 0.14, 0.6),
+              new THREE.MeshLambertMaterial({ color: 0xf97316 })
+            );
+            seg.position.copy(p1).add(p2).multiplyScalar(0.5);
+            seg.lookAt(p2);
+            seg.rotateY(Math.PI / 2);
+            dynamicGroup.add(seg);
+          }
+          [[-4, 2], [-3, -3], [4, 1], [3, 5]].forEach(([tx, ty]) => {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+            trunk.position.set(tx, 0.4, -ty);
+            const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+            leaves.position.set(tx, 1.3, -ty);
+            dynamicGroup.add(trunk, leaves);
+          });
+        } else if (district.id === 'water-management') {
+          const curVol = Math.min(500, params.mWater * params.timeT + params.cWater);
+          const fillRatio = Math.max(0.05, curVol / 500);
+
+          const tankOuter = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.3, 2.3, 4.6, 20),
+            new THREE.MeshLambertMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.35 })
+          );
+          tankOuter.position.set(0, 2.35, 0);
+          dynamicGroup.add(tankOuter);
+
+          const waterHeight = 4.4 * fillRatio;
+          const waterMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.15, 2.15, waterHeight, 20),
+            new THREE.MeshLambertMaterial({ color: 0x0284c7 })
+          );
+          waterMesh.position.set(0, 0.15 + waterHeight / 2, 0);
+          dynamicGroup.add(waterMesh);
+
+          const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 6), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+          pipe.rotation.z = Math.PI / 2;
+          pipe.position.set(-4.2, 0.5, 0);
+          dynamicGroup.add(pipe);
+        }
+      }, [district, params, targetTargets, showGrid, mode2D]);
+
+      const adjustZoom = (delta) => {
+        if (!sceneDataRef.current.getState) return;
+        const st = sceneDataRef.current.getState();
+        sceneDataRef.current.setState({ ...st, radius: Math.max(10, Math.min(34, st.radius + delta)) });
+      };
+
+      const rotateCam = (delta) => {
+        if (!sceneDataRef.current.getState) return;
+        const st = sceneDataRef.current.getState();
+        sceneDataRef.current.setState({ ...st, angle: st.angle + delta });
+      };
+
+      return (
+        <div className="relative w-full h-[320px] md:h-full md:min-h-[380px] bg-sky-100 rounded-2xl overflow-hidden border border-slate-300 shadow-inner">
+          {!mode2D ? (
+            <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing touch-none" />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-slate-100 grid-bg">
+              <div className="bg-white p-4 rounded-xl shadow border border-slate-200 text-center max-w-sm">
+                <p className="font-bold text-blue-900 mb-1">Mode Tampilan 2D Ringan Aktif</p>
+                <p className="text-xs text-slate-600">Gunakan Grafik Kartesius untuk mengamati perubahan titik, jalan, dan kurva secara akurat.</p>
+              </div>
+            </div>
+          )}
+
+          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+            <span className="bg-blue-950/90 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur shadow truncate">
+              Zona {district.number}: {district.title}
+            </span>
+            <button
+              onClick={() => setMode2D(!mode2D)}
+              className="pointer-events-auto bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold px-2.5 py-1.5 rounded-xl shadow border border-slate-200 shrink-0"
+            >
+              {mode2D ? '3D Mode' : '2D Ringan'}
+            </button>
+          </div>
+
+          {!mode2D && (
+            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 bg-white/95 backdrop-blur p-1.5 rounded-xl shadow border border-slate-200">
+              <button onClick={() => rotateCam(-0.35)} className="w-8 h-8 flex items-center justify-center text-sm font-bold bg-slate-100 active:bg-slate-300 rounded-lg">↺</button>
+              <button onClick={() => rotateCam(0.35)} className="w-8 h-8 flex items-center justify-center text-sm font-bold bg-slate-100 active:bg-slate-300 rounded-lg">↻</button>
+              <button onClick={() => adjustZoom(-3)} className="w-8 h-8 flex items-center justify-center text-sm font-bold bg-slate-100 active:bg-slate-300 rounded-lg">+</button>
+              <button onClick={() => adjustZoom(3)} className="w-8 h-8 flex items-center justify-center text-sm font-bold bg-slate-100 active:bg-slate-300 rounded-lg">−</button>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // ==========================================
+    // KOMPONEN UTAMA APLIKASI GAME
+    // ==========================================
+    function App() {
+      const [page, setPage] = useState('splash');
+      const [activeDistrictId, setActiveDistrictId] = useState('coordinate-plaza');
+      const [difficulty, setDifficulty] = useState(1);
+      const [showGrid, setShowGrid] = useState(true);
+      const [mode2D, setMode2D] = useState(false);
+      const [mobileTab, setMobileTab] = useState('sim');
+      const [pdfDownloadStatus, setPdfDownloadStatus] = useState('');
+
+      const [teacherPassword, setTeacherPassword] = useState(() => {
+        return localStorage.getItem('lcs_teacher_pass') || INITIAL_TEACHER_PASSWORD;
+      });
+
+      const [showChangePassModal, setShowChangePassModal] = useState(false);
+      const [passForm, setPassForm] = useState({ oldPass: '', newPass: '', confirmNewPass: '' });
+      const [passFeedback, setPassFeedback] = useState({ type: '', message: '' });
+
+      const [studentProfile, setStudentProfile] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem('lcs_student')) || { name: '', className: 'VIII', teacherWa: DEFAULT_TEACHER_WA };
+        } catch {
+          return { name: '', className: 'VIII', teacherWa: DEFAULT_TEACHER_WA };
+        }
+      });
+
+      useEffect(() => {
+        localStorage.setItem('lcs_student', JSON.stringify(studentProfile));
+      }, [studentProfile]);
+
+      const [answers, setAnswers] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('lcs_eval_answers')) || {}; } catch { return {}; }
+      });
+      const [submitted, setSubmitted] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('lcs_eval_submitted')) || false; } catch { return false; }
+      });
+      const [completedDistricts, setCompletedDistricts] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('lcs_completed')) || []; } catch { return []; }
+      });
+      const [journalEntries, setJournalEntries] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('lcs_journal')) || {}; } catch { return {}; }
+      });
+      const [evalResult, setEvalResult] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('lcs_eval')) || null; } catch { return null; }
+      });
+
+      useEffect(() => { localStorage.setItem('lcs_completed', JSON.stringify(completedDistricts)); }, [completedDistricts]);
+      useEffect(() => { localStorage.setItem('lcs_journal', JSON.stringify(journalEntries)); }, [journalEntries]);
+
+      const [params, setParams] = useState({
+        buildings: [
+          { label: 'A', name: 'Balai Kota', x: 0, y: 0, color: '#1d4ed8' },
+          { label: 'B', name: 'Sekolah', x: 1, y: -1, color: '#0284c7' },
+          { label: 'C', name: 'Taman', x: -1, y: 1, color: '#10b981' }
+        ],
+        p1: { x: 1, y: 2 },
+        p2: { x: 4, y: 5 },
+        m1: 2, c1: 1,
+        m2: 1, c2: -3,
+        verticalMode: false,
+        testX: 0,
+        mWater: 20, cWater: 100, timeT: 2
+      });
+
+      const activeDistrict = useMemo(
+        () => DISTRICTS.find((d) => d.id === activeDistrictId) || DISTRICTS[0],
+        [activeDistrictId]
+      );
+
+      const targetTargets = useMemo(() => {
+        if (difficulty === 1) return [{ x: 2, y: 3 }, { x: 4, y: 2 }, { x: -2, y: 3 }];
+        if (difficulty === 2) return [{ x: -3, y: 4 }, { x: 4, y: -2 }, { x: -4, y: -3 }];
+        return [{ x: -5, y: 2 }, { x: 3, y: -4 }, { x: 0, y: -5 }];
+      }, [difficulty]);
+
+      const isMissionAchieved = useMemo(() => {
+        if (activeDistrict.id === 'coordinate-plaza') {
+          return params.buildings.every((b, idx) => b.x === targetTargets[idx].x && b.y === targetTargets[idx].y);
+        }
+        if (activeDistrict.id === 'gradient-boulevard') {
+          const dx = params.p2.x - params.p1.x;
+          const dy = params.p2.y - params.p1.y;
+          if (dx === 0) return difficulty === 3;
+          const m = dy / dx;
+          if (difficulty === 1) return Math.abs(m - 2) < 0.01;
+          if (difficulty === 2) return Math.abs(m - (-1.5)) < 0.01;
+          return Math.abs(m - (-2 / 3)) < 0.05;
+        }
+        if (activeDistrict.id === 'parallel-district') {
+          if (difficulty === 1) return params.m1 === 2 && params.m2 === 2 && params.c2 === -3;
+          if (difficulty === 2) return params.m1 === -1.5 && params.m2 === -1.5 && params.c1 !== params.c2;
+          return params.m1 === 0.5 && params.m2 === 0.5 && Math.abs(params.c1 - params.c2) === 6;
+        }
+        if (activeDistrict.id === 'intersection-city') {
+          if (params.verticalMode) return difficulty === 3;
+          const isPerp = Math.abs(params.m1 * params.m2 + 1) < 0.05;
+          if (difficulty === 1) return params.m1 === 2 && isPerp;
+          if (difficulty === 2) return params.m1 === -4 && isPerp;
+          return isPerp;
+        }
+        if (activeDistrict.id === 'function-park') {
+          return difficulty === 2 ? params.testX === 2 : Math.abs(params.testX) >= 2;
+        }
+        if (activeDistrict.id === 'water-management') {
+          const vol = params.mWater * params.timeT + params.cWater;
+          if (difficulty === 1) return params.timeT === 10 && vol === 300;
+          if (difficulty === 2) return params.mWater === 25 && params.cWater === 50 && vol === 350;
+          return params.timeT === 15 && vol === 500;
+        }
+        return false;
+      }, [activeDistrict.id, params, difficulty, targetTargets]);
+
+      useEffect(() => {
+        if (isMissionAchieved && !completedDistricts.includes(activeDistrict.id)) {
+          setCompletedDistricts((prev) => [...prev, activeDistrict.id]);
+        }
+      }, [isMissionAchieved, activeDistrict.id]);
+
+      const currentJournal = journalEntries[activeDistrict.id] || { observation: '', conclusion: '', experiments: [] };
+
+      const updateJournalField = (field, value) => {
+        setJournalEntries((prev) => ({
+          ...prev,
+          [activeDistrict.id]: { ...currentJournal, [field]: value }
+        }));
+      };
+
+      const recordExperimentRow = () => {
+        let summary = '';
+        if (activeDistrict.id === 'coordinate-plaza') summary = params.buildings.map(b => `${b.label}(${b.x},${b.y})`).join(', ');
+        else if (activeDistrict.id === 'gradient-boulevard') {
+          const dx = params.p2.x - params.p1.x, dy = params.p2.y - params.p1.y;
+          summary = `A(${params.p1.x},${params.p1.y}) → B(${params.p2.x},${params.p2.y}) | Δx=${dx}, Δy=${dy}, m=${dx === 0 ? 'Tak Terdefinisi' : (dy / dx).toFixed(2)}`;
+        } else if (activeDistrict.id === 'parallel-district') summary = `J1: y=${params.m1}x+${params.c1} | J2: y=${params.m2}x+${params.c2}`;
+        else if (activeDistrict.id === 'intersection-city') summary = `m₁=${params.m1}, m₂=${params.m2} | m₁×m₂=${(params.m1 * params.m2).toFixed(2)}`;
+        else if (activeDistrict.id === 'function-park') summary = `x=${params.testX} → Linear y=${2 * params.testX + 1}, Nonlinear y=${params.testX ** 2}`;
+        else summary = `t=${params.timeT} mnt → V(${params.timeT}) = ${params.mWater * params.timeT + params.cWater} L`;
+
+        const newExp = { id: Date.now(), time: new Date().toLocaleTimeString('id-ID'), detail: summary };
+        updateJournalField('experiments', [newExp, ...(currentJournal.experiments || [])]);
+      };
+
+      const [chatInput, setChatInput] = useState('');
+      const [chatHistory, setChatHistory] = useState([
+        { sender: 'guide', text: 'Halo Perancang Kota! Tanyakan langkah misi di sini jika butuh bantuan!' }
+      ]);
+
+      const handleAskGuide = (e) => {
+        e.preventDefault();
+        if (!chatInput.trim()) return;
+        const q = chatInput.toLowerCase();
+        let reply = '';
+        if (q.includes('gradien') || q.includes('miring')) reply = 'Petunjuk: Hitung selisih vertikal Δy = y₂ - y₁, lalu bagi dengan selisih mendatar Δx = x₂ - x₁.';
+        else if (q.includes('sejajar')) reply = 'Petunjuk: Dua jalan sejajar wajib memiliki kemiringan sama (m₁ = m₂), sedangkan konstantanya (c) berbeda.';
+        else if (q.includes('tegak lurus') || q.includes('90')) reply = 'Petunjuk: Pastikan hasil kali m₁ × m₂ = -1. Contoh: jika m₁ = 2, maka m₂ = -0.5.';
+        else if (q.includes('koordinat')) reply = 'Petunjuk: Geser nilai X dan Y gedung agar tepat masuk ke lingkaran target oranye.';
+        else if (q.includes('air') || q.includes('tangki')) reply = 'Petunjuk: Gunakan rumus V(t) = m × t + c. Masukkan nilai waktu t yang diminta misi!';
+        else reply = `Petunjuk untuk ${activeDistrict.title}: ${activeDistrict.missionsByLevel[difficulty]}`;
+
+        setChatHistory([...chatHistory, { sender: 'user', text: chatInput }, { sender: 'guide', text: reply }]);
+        setChatInput('');
+      };
+
+      // ==========================================
+      // GANTI SANDI GURU
+      // ==========================================
+      const handleOpenChangePassModal = () => {
+        setPassForm({ oldPass: '', newPass: '', confirmNewPass: '' });
+        setPassFeedback({ type: '', message: '' });
+        setShowChangePassModal(true);
+      };
+
+      const handleSaveNewTeacherPassword = (e) => {
+        e.preventDefault();
+        if (!passForm.oldPass.trim()) {
+          setPassFeedback({ type: 'error', message: 'Harap masukkan Sandi Guru sebelumnya.' });
+          return;
+        }
+        if (passForm.oldPass !== teacherPassword) {
+          setPassFeedback({ type: 'error', message: 'Sandi sebelumnya tidak sesuai!' });
+          return;
+        }
+        if (passForm.newPass.trim().length < 4) {
+          setPassFeedback({ type: 'error', message: 'Sandi baru minimal 4 karakter.' });
+          return;
+        }
+        if (passForm.newPass !== passForm.confirmNewPass) {
+          setPassFeedback({ type: 'error', message: 'Konfirmasi sandi baru tidak cocok.' });
+          return;
+        }
+        setTeacherPassword(passForm.newPass);
+        localStorage.setItem('lcs_teacher_pass', passForm.newPass);
+        setPassFeedback({ type: 'success', message: 'Sandi Guru berhasil diperbarui!' });
+        setPassForm({ oldPass: '', newPass: '', confirmNewPass: '' });
+      };
+
+      // ==========================================
+      // RESET DATA UJI COBA GURU
+      // ==========================================
+      const handleResetTeacherTest = () => {
+        const inputPass = window.prompt('Masukkan Sandi Guru aktif untuk mereset progres:');
+        if (inputPass === null) return;
+        if (inputPass === teacherPassword) {
+          localStorage.removeItem('lcs_student');
+          localStorage.removeItem('lcs_eval_answers');
+          localStorage.removeItem('lcs_eval_submitted');
+          localStorage.removeItem('lcs_completed');
+          localStorage.removeItem('lcs_journal');
+          localStorage.removeItem('lcs_eval');
+
+          setStudentProfile({ name: '', className: 'VIII', teacherWa: DEFAULT_TEACHER_WA });
+          setAnswers({});
+          setSubmitted(false);
+          setCompletedDistricts([]);
+          setJournalEntries({});
+          setEvalResult(null);
+          setPdfDownloadStatus('');
+          alert('Berhasil! Seluruh sesi telah di-refresh ke awal.');
+          setPage('dashboard');
+        } else {
+          alert('Sandi Guru salah!');
+        }
+      };
+
+      // ==========================================
+      // GENERATE PDF REPORT TERKUNCI SANDI GURU + KOMPATIBEL PENUH DI HP
+      // ==========================================
+      const generateTeacherPDF = (customEvalObj = evalResult, customAnswers = answers) => {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          alert('Gagal memuat modul PDF. Pastikan koneksi internet aktif lalu muat ulang halaman.');
+          return false;
+        }
+
+        try {
+          const { jsPDF } = window.jspdf;
+          // Mengunci PDF dengan Sandi Guru (userPassword) agar tidak bisa dibuka siswa
+          const doc = new jsPDF({
+            orientation: 'portrait',
+            unit: 'mm',
+            format: 'a4',
+            encryption: {
+              userPassword: teacherPassword,
+              ownerPassword: teacherPassword + '_OWNER',
+              userPermissions: ['print']
+            }
+          });
+
+          const studentName = studentProfile.name.trim() || 'Siswa_Tanpa_Nama';
+          const studentClass = studentProfile.className.trim() || 'VIII';
+
+          // Header Laporan
+          doc.setFillColor(30, 58, 138);
+          doc.rect(0, 0, 210, 32, 'F');
+          doc.setTextColor(255, 255, 255);
+          doc.setFontSize(14);
+          doc.setFont(undefined, 'bold');
+          doc.text('LAPORAN HASIL BELAJAR & EVALUASI SISWA (RAHASIA GURU)', 14, 14);
+          doc.setFontSize(10);
+          doc.setFont(undefined, 'normal');
+          doc.text('Media: LINEAR CITY SIMULATOR — Persamaan Garis Lurus Kelas VIII', 14, 22);
+
+          // Identitas Siswa
+          doc.setTextColor(15, 23, 42);
+          doc.setFontSize(10.5);
+          doc.setFont(undefined, 'bold');
+          doc.text(`Nama Siswa   : ${studentName}`, 14, 42);
+          doc.text(`Kelas        : ${studentClass}`, 14, 48);
+          doc.text(`Waktu Kirim  : ${new Date().toLocaleString('id-ID')}`, 14, 54);
+          doc.text(`Progres Kota : ${completedDistricts.length} / 6 Kawasan Tuntas (Level ${difficulty})`, 14, 60);
+
+          let yPos = 70;
+
+          // Bagian I: Rekap Evaluasi
+          doc.setFontSize(11.5);
+          doc.setFont(undefined, 'bold');
+          doc.setTextColor(30, 58, 138);
+          doc.text('I. REKAPITULASI & RINCIAN JAWABAN EVALUASI (15 SOAL)', 14, yPos);
+          yPos += 7;
+
+          doc.setTextColor(15, 23, 42);
+          doc.setFontSize(10);
+          if (customEvalObj) {
+            doc.text(`Skor Akhir Evaluasi: ${customEvalObj.score} / 100 (${customEvalObj.correct} Benar dari ${customEvalObj.total} Soal)`, 14, yPos);
+            yPos += 6;
+            if (customEvalObj.weakDistricts && customEvalObj.weakDistricts.length > 0) {
+              const weakNames = customEvalObj.weakDistricts.map(id => DISTRICTS.find(d => d.id === id)?.title).filter(Boolean).join(', ');
+              const weakLines = doc.splitTextToSize(`Kawasan Perlu Penguatan: ${weakNames}`, 180);
+              doc.text(weakLines, 14, yPos);
+              yPos += weakLines.length * 5 + 3;
+            } else {
+              doc.text('Kawasan Perlu Penguatan: Semua materi dikuasai dengan sangat baik.', 14, yPos);
+              yPos += 7;
+            }
+
+            doc.setFontSize(9.5);
+            EVALUATION_QUESTIONS.forEach((q, idx) => {
+              if (yPos > 270) { doc.addPage(); yPos = 18; }
+              const chosenIdx = customAnswers[q.id];
+              const chosenLetter = chosenIdx !== undefined ? String.fromCharCode(65 + chosenIdx) : '-';
+              const chosenText = chosenIdx !== undefined ? q.options[chosenIdx] : 'Tidak dijawab';
+              const correctLetter = String.fromCharCode(65 + q.answer);
+              const statusText = chosenIdx === q.answer ? '[BENAR]' : `[SALAH - Kunci: ${correctLetter}]`;
+
+              doc.setFont(undefined, 'bold');
+              doc.text(`Soal ${idx + 1} (${q.category}): Jawaban = ${chosenLetter} ${statusText}`, 14, yPos);
+              yPos += 4.5;
+              doc.setFont(undefined, 'normal');
+              const detailLine = doc.splitTextToSize(`Pilihan Siswa: ${chosenText}`, 176);
+              doc.text(detailLine, 18, yPos);
+              yPos += detailLine.length * 4.5 + 2.5;
+            });
+          } else {
+            doc.setFont(undefined, 'normal');
+            doc.text('Siswa belum mengumpulkan jawaban evaluasi.', 14, yPos);
+            yPos += 8;
+          }
+
+          // Bagian II: Catatan Mission Journal
+          if (yPos > 245) { doc.addPage(); yPos = 20; }
+          yPos += 4;
+          doc.setFontSize(11.5);
+          doc.setFont(undefined, 'bold');
+          doc.setTextColor(30, 58, 138);
+          doc.text('II. CATATAN MISSION JOURNAL (LKPD DIGITAL)', 14, yPos);
+          yPos += 7;
+
+          doc.setTextColor(15, 23, 42);
+          DISTRICTS.forEach((d) => {
+            const entry = journalEntries[d.id] || {};
+            if (yPos > 255) { doc.addPage(); yPos = 20; }
+            doc.setFontSize(10);
+            doc.setFont(undefined, 'bold');
+            doc.text(`${d.number}. ${d.title} (${completedDistricts.includes(d.id) ? 'Tuntas' : 'Proses'})`, 14, yPos);
+            yPos += 5;
+            doc.setFontSize(9.5);
+            doc.setFont(undefined, 'normal');
+            const obs = doc.splitTextToSize(`Pengamatan: ${entry.observation || '-'}`, 180);
+            doc.text(obs, 14, yPos);
+            yPos += obs.length * 4.5 + 2;
+            const con = doc.splitTextToSize(`Kesimpulan: ${entry.conclusion || '-'}`, 180);
+            doc.text(con, 14, yPos);
+            yPos += con.length * 4.5 + 6;
+          });
+
+          const safeFileName = `Report-Guru-${studentName.replace(/[^a-zA-Z0-9]/g, '_')}_${studentClass.replace(/[^a-zA-Z0-9]/g, '')}.pdf`;
+
+          // Metode Blob + Anchor Download agar 100% jalan di Chrome/Safari HP
+          const pdfBlob = doc.output('blob');
+          const blobUrl = URL.createObjectURL(pdfBlob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = safeFileName;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+
+          setPdfDownloadStatus(`File PDF terkunci "${safeFileName}" berhasil diunduh ke folder Download HP!`);
+          return true;
+        } catch (err) {
+          console.error(err);
+          alert('Terjadi kendala saat membuat PDF: ' + err.message);
+          return false;
+        }
+      };
+
+      // ==========================================
+      // KIRIM KE WHATSAPP GURU (TANPA MEMBOCORKAN SKOR DI TEKS WA)
+      // ==========================================
+      const sendReportToTeacherWA = (isResend = false, customEval = evalResult) => {
+        const cleanPhone = (studentProfile.teacherWa || DEFAULT_TEACHER_WA).replace(/[^0-9]/g, '');
+        if (!cleanPhone) {
+          alert('Nomor WhatsApp Guru belum diisi.');
+          return;
+        }
+        const studentName = studentProfile.name.trim() || 'Siswa';
+        const studentClass = studentProfile.className.trim() || 'VIII';
+        const timeInfo = customEval?.submittedAt || new Date().toLocaleString('id-ID');
+
+        const waText = [
+          isResend ? `*KIRIM ULANG LAPORAN LINEAR CITY SIMULATOR*` : `*PENGUMPULAN LAPORAN LINEAR CITY SIMULATOR*`,
+          `Nama Siswa : ${studentName}`,
+          `Kelas : ${studentClass}`,
+          `Progres Kawasan : ${completedDistricts.length}/6 Tuntas`,
+          `Waktu Selesai : ${timeInfo}`,
+          ``,
+          `Assalamu'alaikum / Selamat pagi Bapak/Ibu Guru, saya telah menyelesaikan misi dan evaluasi. Berikut saya lampirkan file *PDF Laporan Hasil Belajar (Terkunci Sandi Guru)* dari folder Download HP saya.`
+        ].join('\n');
+
+        const waUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(waText)}`;
+        window.location.href = waUrl;
+      };
+
+      // Submit Evaluasi: Kunci Jawaban -> Unduh PDF Terkunci Dulu -> Jeda 1.8 Detik -> Buka WhatsApp
+      const handleSubmitEval = () => {
+        if (!studentProfile.name.trim()) {
+          alert('Harap isi Nama Lengkap Siswa terlebih dahulu.');
+          return;
+        }
+        if (!studentProfile.teacherWa.trim()) {
+          alert('Harap isi Nomor WhatsApp Guru terlebih dahulu.');
+          return;
+        }
+        const unansweredCount = EVALUATION_QUESTIONS.filter((q) => answers[q.id] === undefined).length;
+        if (unansweredCount > 0) {
+          const confirmSubmit = window.confirm(`Masih ada ${unansweredCount} soal yang belum dijawab. Jawaban TIDAK DAPAT DIULANG. Yakin kumpulkan sekarang?`);
+          if (!confirmSubmit) return;
+        } else {
+          const confirmSubmit = window.confirm('Jawaban hanya dapat dikirim SATU KALI. File PDF laporan terkunci akan otomatis terunduh ke HP, lalu WhatsApp Guru akan terbuka. Lanjutkan?');
+          if (!confirmSubmit) return;
+        }
+
+        let correct = 0;
+        const weakDistricts = new Set();
+        EVALUATION_QUESTIONS.forEach((q) => {
+          if (answers[q.id] === q.answer) correct++;
+          else weakDistricts.add(q.districtId);
+        });
+
+        const score = Math.round((correct / EVALUATION_QUESTIONS.length) * 100);
+        const resultObj = {
+          score,
+          correct,
+          total: EVALUATION_QUESTIONS.length,
+          weakDistricts: Array.from(weakDistricts),
+          submittedAt: new Date().toLocaleString('id-ID')
+        };
+
+        setEvalResult(resultObj);
+        setSubmitted(true);
+        localStorage.setItem('lcs_eval', JSON.stringify(resultObj));
+        localStorage.setItem('lcs_eval_answers', JSON.stringify(answers));
+        localStorage.setItem('lcs_eval_submitted', JSON.stringify(true));
+
+        // 1. Unduh PDF terkunci terlebih dahulu
+        const pdfOk = generateTeacherPDF(resultObj, answers);
+
+        // 2. Beri jeda 1.8 detik agar browser HP menyelesaikan download sebelum pindah ke aplikasi WhatsApp
+        if (pdfOk) {
+          setTimeout(() => {
+            sendReportToTeacherWA(false, resultObj);
+          }, 1800);
+        }
+      };
+
+      // ==========================================
+      // MODAL GANTI SANDI GURU
+      // ==========================================
+      const ChangePasswordModal = () => {
+        if (!showChangePassModal) return null;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-extrabold text-blue-950">🔑 Ganti Sandi Guru</h3>
+                  <p className="text-xs text-slate-500">Sandi ini juga digunakan sebagai kata sandi pembuka file PDF laporan.</p>
+                </div>
+                <button onClick={() => setShowChangePassModal(false)} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 font-bold">✕</button>
+              </div>
+              <form onSubmit={handleSaveNewTeacherPassword} className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">1. Sandi Sebelumnya *</label>
+                  <input type="password" value={passForm.oldPass} onChange={(e) => setPassForm({ ...passForm, oldPass: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">2. Sandi Baru (Min. 4 Karakter) *</label>
+                  <input type="password" value={passForm.newPass} onChange={(e) => setPassForm({ ...passForm, newPass: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">3. Konfirmasi Sandi Baru *</label>
+                  <input type="password" value={passForm.confirmNewPass} onChange={(e) => setPassForm({ ...passForm, confirmNewPass: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold" />
+                </div>
+                {passFeedback.message && (
+                  <div className={`p-3 rounded-xl font-semibold ${passFeedback.type === 'error' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-800'}`}>
+                    {passFeedback.message}
+                  </div>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setShowChangePassModal(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold">Tutup</button>
+                  <button type="submit" className="px-5 py-2.5 rounded-xl bg-blue-950 text-white font-bold">Simpan</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      };
+
+      // ==========================================
+      // SPLASH SCREEN (RESPONSIF HP)
+      // ==========================================
+      if (page === 'splash') {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-blue-950 via-blue-900 to-sky-800 text-white flex flex-col items-center justify-center p-5 relative overflow-hidden">
+            <div className="absolute inset-0 opacity-15 grid-bg pointer-events-none"></div>
+            <div className="max-w-xl w-full text-center z-10 space-y-5">
+              <div className="inline-flex items-center gap-2 bg-sky-500/20 border border-sky-400/40 px-3 py-1 rounded-full text-sky-200 text-[11px] font-bold uppercase tracking-wider">
+                Matematika Kelas VIII • Simulasi Kota
+              </div>
+              <div className="flex justify-center"><LineMascot size={80} /></div>
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+                LINEAR CITY <span className="text-sky-400">SIMULATOR</span>
+              </h1>
+              <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
+                Jadilah arsitek kota dan bangun 6 kawasan menggunakan konsep <strong>Persamaan Garis Lurus</strong>.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                {DISTRICTS.map((d) => (
+                  <div key={d.id} className="bg-white/10 backdrop-blur border border-white/15 rounded-xl p-2 text-center">
+                    <div className="text-[10px] font-bold text-sky-300">Zona {d.number}</div>
+                    <div className="text-xs text-white/95 font-semibold truncate">{d.title}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="pt-3 flex flex-col sm:flex-row justify-center gap-3">
+                <button
+                  onClick={() => setPage('dashboard')}
+                  className="w-full sm:w-auto bg-orange-500 active:bg-orange-600 text-white font-extrabold px-8 py-3.5 rounded-2xl shadow-lg text-base"
+                >
+                  Mulai Menjelajah →
+                </button>
+                <button
+                  onClick={() => setPage('tutorial')}
+                  className="w-full sm:w-auto bg-white/15 active:bg-white/25 text-white font-semibold px-6 py-3.5 rounded-2xl border border-white/25 text-sm"
+                >
+                  Cara Bermain
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // HEADER ATAS + BOTTOM NAV KHUSUS HP
+      // ==========================================
+      const TopNav = () => (
+        <>
+          <header className="bg-blue-950 text-white px-4 py-2.5 shadow-md sticky top-0 z-40">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => setPage('dashboard')}>
+                <div className="w-8 h-8 rounded-xl bg-sky-500 flex items-center justify-center font-extrabold text-blue-950 text-sm shrink-0">LC</div>
+                <div>
+                  <div className="font-extrabold text-xs sm:text-base leading-tight">LINEAR CITY</div>
+                  <div className="text-[10px] text-sky-300">Tuntas: {completedDistricts.length}/6 Kawasan</div>
+                </div>
+              </div>
+
+              {/* Navigasi Desktop */}
+              <nav className="hidden md:flex items-center gap-1.5 text-sm font-semibold">
+                {[
+                  { id: 'dashboard', label: 'Beranda' },
+                  { id: 'map', label: 'Peta Kota' },
+                  { id: 'simulator', label: 'Simulasi' },
+                  { id: 'journal', label: 'Jurnal' },
+                  { id: 'evaluation', label: submitted ? 'Evaluasi ✓' : 'Evaluasi (15)' },
+                  { id: 'report', label: 'Status' }
+                ].map((nav) => (
+                  <button
+                    key={nav.id}
+                    onClick={() => setPage(nav.id)}
+                    className={`px-3 py-1.5 rounded-lg transition ${
+                      page === nav.id ? 'bg-sky-500 text-blue-950 font-bold' : 'text-blue-100 hover:bg-blue-900'
+                    }`}
+                  >
+                    {nav.label}
+                  </button>
+                ))}
+              </nav>
+
+              {/* Tombol Cepat di Header HP */}
+              <div className="flex md:hidden items-center gap-1.5">
+                <button
+                  onClick={() => setPage('map')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${page === 'map' ? 'bg-sky-500 text-blue-950' : 'bg-blue-900 text-sky-200'}`}
+                >
+                  🗺️ Peta
+                </button>
+                <button
+                  onClick={() => setPage('report')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${page === 'report' ? 'bg-sky-500 text-blue-950' : 'bg-blue-900 text-sky-200'}`}
+                >
+                  📊 Status
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Bottom Navigation Bar Khusus HP */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 grid grid-cols-4 text-[11px] font-bold shadow-lg">
+            {[
+              { id: 'dashboard', icon: '🏠', label: 'Beranda' },
+              { id: 'simulator', icon: '🎮', label: 'Simulasi' },
+              { id: 'journal', icon: '📓', label: 'Jurnal' },
+              { id: 'evaluation', icon: submitted ? '✅' : '📝', label: 'Evaluasi' }
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setPage(item.id)}
+                className={`py-2 flex flex-col items-center justify-center gap-0.5 ${
+                  page === item.id ? 'text-blue-950 bg-sky-50 border-t-2 border-blue-900' : 'text-slate-500'
+                }`}
+              >
+                <span className="text-base leading-none">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </>
+      );
+
+      // ==========================================
+      // DASHBOARD (BERANDA)
+      // ==========================================
+      if (page === 'dashboard') {
+        const progressPct = Math.round((completedDistricts.length / DISTRICTS.length) * 100);
+        return (
+          <div className="min-h-screen flex flex-col">
+            <TopNav />
+            <ChangePasswordModal />
+            <main className="max-w-6xl w-full mx-auto p-3.5 sm:p-6 space-y-4 flex-1">
+              <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <LineMascot size={56} />
+                  <div>
+                    <h2 className="text-lg sm:text-2xl font-extrabold text-blue-950">Halo, Arsitek Kota!</h2>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-0.5">Isi identitas di bawah, tuntaskan 6 kawasan, lalu kirim PDF laporan ke WA Guru.</p>
+                  </div>
+                </div>
+                <div className="flex w-full sm:w-auto gap-2">
+                  <button onClick={() => setPage('tutorial')} className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">📖 Panduan</button>
+                  <button onClick={() => setPage('simulator')} className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-orange-500 text-white text-xs font-bold shadow">🎮 Mainkan</button>
+                </div>
+              </div>
+
+              {/* Kartu Identitas Siswa & Nomor WA Guru */}
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-blue-950 mb-1">Nama Lengkap Siswa *</label>
+                  <input
+                    type="text"
+                    value={studentProfile.name}
+                    onChange={(e) => setStudentProfile({ ...studentProfile, name: e.target.value })}
+                    placeholder="Contoh: Ahmad Fauzan"
+                    className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-blue-950 mb-1">Kelas *</label>
+                  <input
+                    type="text"
+                    value={studentProfile.className}
+                    onChange={(e) => setStudentProfile({ ...studentProfile, className: e.target.value })}
+                    placeholder="Contoh: VIII-A"
+                    className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-blue-950 mb-1">No. WhatsApp Guru (628...) *</label>
+                  <input
+                    type="tel"
+                    value={studentProfile.teacherWa}
+                    onChange={(e) => setStudentProfile({ ...studentProfile, teacherWa: e.target.value })}
+                    placeholder="6281234567890"
+                    className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Progres Pembangunan Kota</div>
+                  <div className="flex items-end justify-between mt-1.5">
+                    <div className="text-2xl font-extrabold text-blue-950">{completedDistricts.length} / 6</div>
+                    <div className="text-xs font-bold text-emerald-600">{progressPct}% Tuntas</div>
+                  </div>
+                  <div className="w-full bg-slate-100 h-2.5 rounded-full mt-2.5 overflow-hidden">
+                    <div className="bg-emerald-500 h-full transition-all" style={{ width: `${progressPct}%` }}></div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 uppercase mb-2">Tingkat Tantangan Misi</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[{ lvl: 1, name: 'Dasar' }, { lvl: 2, name: 'Reguler' }, { lvl: 3, name: 'Pengayaan' }].map((t) => (
+                      <button
+                        key={t.lvl}
+                        onClick={() => setDifficulty(t.lvl)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                          difficulty === t.lvl ? 'bg-orange-500 text-white border-orange-500' : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        T{t.lvl} • {t.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {DISTRICTS.map((d) => {
+                  const isDone = completedDistricts.includes(d.id);
+                  return (
+                    <div key={d.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className={`${d.color} text-white text-[11px] font-bold px-2.5 py-0.5 rounded-lg`}>Zona {d.number} • {d.badge}</span>
+                          {isDone && <span className="bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full">✓ Tuntas</span>}
+                        </div>
+                        <h4 className="text-base font-extrabold text-slate-900 mt-2.5">{d.title}</h4>
+                        <div className="text-xs font-semibold text-sky-700 mb-1.5">{d.subtitle}</div>
+                        <p className="text-xs text-slate-600 leading-relaxed">{d.description}</p>
+                      </div>
+                      <button
+                        onClick={() => { setActiveDistrictId(d.id); setPage('simulator'); }}
+                        className="mt-3.5 w-full bg-blue-950 active:bg-blue-800 text-white text-xs font-bold py-2.5 rounded-xl"
+                      >
+                        Masuk Kawasan →
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // TUTORIAL
+      // ==========================================
+      if (page === 'tutorial') {
+        const steps = [
+          { num: 1, title: 'Isi Identitas & No. WA Guru', desc: 'Masukkan Nama Lengkap, Kelas, dan Nomor WA Guru di halaman Beranda.' },
+          { num: 2, title: 'Pilih Kawasan Simulasi', desc: 'Tuntaskan misi di 6 kawasan dari Zona 1 hingga Zona 6.' },
+          { num: 3, title: 'Gunakan Kontrol & Grafik', desc: 'Di HP, gunakan tab bawah simulasi untuk berpindah antara Kota & Kontrol, Grafik Kartesius, dan Jurnal.' },
+          { num: 4, title: 'Kumpulkan Evaluasi & PDF', desc: 'Saat evaluasi dikumpulkan, file PDF terkunci otomatis terunduh ke folder Download HP lalu WhatsApp Guru akan terbuka untuk melampirkan PDF.' }
+        ];
+        return (
+          <div className="min-h-screen flex flex-col">
+            <TopNav />
+            <main className="max-w-3xl w-full mx-auto p-4 space-y-4">
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-blue-950">Panduan Bermain</h2>
+                  <p className="text-xs text-slate-600">Langkah cepat menggunakan simulator di HP.</p>
+                </div>
+                <button onClick={() => setPage('simulator')} className="bg-orange-500 text-white font-bold px-4 py-2 rounded-xl text-xs shrink-0">Main →</button>
+              </div>
+              <div className="space-y-3">
+                {steps.map((s) => (
+                  <div key={s.num} className="bg-white p-4 rounded-2xl border border-slate-200 flex gap-3 items-start">
+                    <div className="w-8 h-8 rounded-xl bg-blue-950 text-sky-400 font-extrabold text-xs flex items-center justify-center shrink-0">{s.num}</div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">{s.title}</h3>
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{s.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // INTERACTIVE CITY MAP
+      // ==========================================
+      if (page === 'map') {
+        return (
+          <div className="min-h-screen flex flex-col">
+            <TopNav />
+            <main className="max-w-5xl w-full mx-auto p-4 space-y-4">
+              <div className="bg-blue-950 text-white rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-extrabold">Peta Linear City</h2>
+                  <p className="text-xs text-sky-200">Pilih zona untuk memulai simulasi.</p>
+                </div>
+                <LineMascot size={48} />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {DISTRICTS.map((d) => (
+                  <div key={d.id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className={`${d.color} text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full`}>Zona {d.number}</span>
+                        <span className="text-xs font-bold text-emerald-600">{completedDistricts.includes(d.id) ? '★ Tuntas' : 'Aktif'}</span>
+                      </div>
+                      <h3 className="text-base font-extrabold text-blue-950">{d.title}</h3>
+                      <p className="text-xs font-semibold text-orange-600">{d.subtitle}</p>
+                      <ul className="mt-2.5 text-[11px] text-slate-600 space-y-1 list-disc pl-4 bg-slate-50 p-2.5 rounded-xl">
+                        {d.objectives.map((obj, i) => <li key={i}>{obj}</li>)}
+                      </ul>
+                    </div>
+                    <button
+                      onClick={() => { setActiveDistrictId(d.id); setPage('simulator'); }}
+                      className="mt-3 w-full bg-sky-600 text-white font-bold py-2.5 rounded-xl text-xs"
+                    >
+                      Masuk Kawasan
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // CITY SIMULATOR (RESPONSIF HP & LAPTOP)
+      // ==========================================
+      if (page === 'simulator') {
+        const nextDistrict = DISTRICTS.find((d) => d.number === activeDistrict.number + 1);
+        return (
+          <div className="min-h-screen flex flex-col bg-slate-100">
+            <TopNav />
+
+            {/* Selector Zona & Level Horizontal Scroll di HP */}
+            <div className="bg-white border-b border-slate-200 px-3 py-2">
+              <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {DISTRICTS.map((d) => (
+                    <button
+                      key={d.id}
+                      onClick={() => setActiveDistrictId(d.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1 ${
+                        activeDistrictId === d.id ? `${d.color} text-white shadow-sm` : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <span>{d.number}. {d.title}</span>
+                      {completedDistricts.includes(d.id) && <span>✓</span>}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 text-xs shrink-0">
+                  {[1, 2, 3].map((lvl) => (
+                    <button
+                      key={lvl}
+                      onClick={() => setDifficulty(lvl)}
+                      className={`px-2 py-1 rounded font-bold ${
+                        difficulty === lvl ? 'bg-orange-500 text-white' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      T{lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Banner Misi Singkat Selalu Terlihat di Atas Layar HP */}
+            <div className="lg:hidden bg-amber-50 border-b border-amber-200 px-3 py-2 text-xs">
+              {isMissionAchieved ? (
+                <div className="flex items-center justify-between gap-2 text-emerald-800 font-bold">
+                  <span>🎉 Misi {activeDistrict.title} Tuntas!</span>
+                  {nextDistrict && (
+                    <button onClick={() => setActiveDistrictId(nextDistrict.id)} className="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[11px]">
+                      Lanjut Z{nextDistrict.number} →
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="text-amber-950 font-semibold leading-snug">
+                  <span className="font-extrabold text-amber-800">🎯 Misi: </span>{activeDistrict.missionsByLevel[difficulty]}
+                </div>
+              )}
+            </div>
+
+            {/* Tab Kontrol Mobile */}
+            <div className="lg:hidden grid grid-cols-3 bg-blue-900 text-white text-xs font-bold sticky top-[48px] z-30 shadow">
+              <button onClick={() => setMobileTab('sim')} className={`py-2.5 ${mobileTab === 'sim' ? 'bg-sky-500 text-blue-950' : ''}`}>🏙️ Kota & Kontrol</button>
+              <button onClick={() => setMobileTab('math')} className={`py-2.5 ${mobileTab === 'math' ? 'bg-sky-500 text-blue-950' : ''}`}>📈 Grafik Kartesius</button>
+              <button onClick={() => setMobileTab('guide')} className={`py-2.5 ${mobileTab === 'guide' ? 'bg-sky-500 text-blue-950' : ''}`}>🤖 Jurnal & Guide</button>
+            </div>
+
+            <main className="max-w-7xl w-full mx-auto p-3 md:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1">
+              {/* PANEL KIRI (Misi, Discovery, Guide) */}
+              <div className={`lg:col-span-3 space-y-3 ${mobileTab !== 'guide' ? 'hidden lg:block' : ''}`}>
+                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex items-center gap-3">
+                    <LineMascot mood={isMissionAchieved ? 'win' : 'happy'} size={44} />
+                    <div>
+                      <div className="text-[11px] font-bold text-orange-600 uppercase">Pemandu LINE</div>
+                      <div className="text-sm font-extrabold text-blue-950">{activeDistrict.title}</div>
+                    </div>
+                  </div>
+
+                  {isMissionAchieved ? (
+                    <div className="bg-emerald-600 text-white rounded-xl p-3 space-y-2 animate-mission-win">
+                      <div className="text-xs font-extrabold uppercase">🎉 Misi Berhasil!</div>
+                      <p className="text-[11px]">Konsep {activeDistrict.title} berhasil diterapkan.</p>
+                      {nextDistrict && (
+                        <button onClick={() => setActiveDistrictId(nextDistrict.id)} className="w-full bg-white text-emerald-800 font-extrabold text-xs py-1.5 rounded-lg">
+                          Lanjut ke {nextDistrict.title} →
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-amber-50 border border-amber-300 rounded-xl p-3">
+                      <div className="text-[11px] font-extrabold text-amber-800 uppercase mb-1">🎯 Misi Tingkat {difficulty}:</div>
+                      <p className="text-xs text-slate-800 font-semibold leading-relaxed">{activeDistrict.missionsByLevel[difficulty]}</p>
+                    </div>
+                  )}
+
+                  <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5 text-[11px] text-blue-950">
+                    "{activeDistrict.lineHint}"
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                  <div className="text-xs font-extrabold uppercase text-emerald-700">🔍 Catatan Penemuan</div>
+                  <ul className="text-[11px] text-slate-700 space-y-1 list-disc pl-4">
+                    {activeDistrict.discoveryQuestions.map((q, idx) => <li key={idx}>{q}</li>)}
+                  </ul>
+                  <textarea
+                    rows="2"
+                    value={currentJournal.observation}
+                    onChange={(e) => updateJournalField('observation', e.target.value)}
+                    placeholder="Tulis pola yang kamu temukan..."
+                    className="w-full p-2 rounded-lg border border-slate-300"
+                  />
+                  <button onClick={recordExperimentRow} className="w-full bg-slate-800 text-white text-xs font-bold py-2 rounded-lg">
+                    + Simpan ke Jurnal ({(currentJournal.experiments || []).length})
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+                  <div className="text-xs font-extrabold uppercase text-blue-900">🤖 City Math Guide</div>
+                  <div className="h-24 overflow-y-auto bg-slate-50 rounded-lg p-2 space-y-1.5 border border-slate-200 text-[11px]">
+                    {chatHistory.map((msg, i) => (
+                      <div key={i} className={msg.sender === 'user' ? 'text-right' : 'text-left'}>
+                        <span className={`inline-block px-2.5 py-1 rounded-lg ${msg.sender === 'user' ? 'bg-blue-900 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}>
+                          {msg.text}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={handleAskGuide} className="flex gap-1.5">
+                    <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tanya petunjuk..." className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300" />
+                    <button type="submit" className="bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Kirim</button>
+                  </form>
+                </div>
+              </div>
+
+              {/* AREA TENGAH (3D VIEWPORT + KONTROL CEPAT DI HP) */}
+              <div className={`lg:col-span-5 flex flex-col gap-3 ${mobileTab !== 'sim' ? 'hidden lg:flex' : ''}`}>
+                <div className="flex-1">
+                  <City3DViewport
+                    district={activeDistrict}
+                    params={params}
+                    targetTargets={targetTargets}
+                    showGrid={showGrid}
+                    mode2D={mode2D}
+                    setMode2D={setMode2D}
+                  />
+                </div>
+                <div className="bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                  <button
+                    onClick={() => setShowGrid(!showGrid)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${showGrid ? 'bg-blue-950 text-white' : 'bg-slate-100 text-slate-700'}`}
+                  >
+                    {showGrid ? 'Grid: ON' : 'Grid: OFF'}
+                  </button>
+                  <button
+                    onClick={() => setParams({
+                      buildings: [
+                        { label: 'A', name: 'Balai Kota', x: 0, y: 0, color: '#1d4ed8' },
+                        { label: 'B', name: 'Sekolah', x: 1, y: -1, color: '#0284c7' },
+                        { label: 'C', name: 'Taman', x: -1, y: 1, color: '#10b981' }
+                      ],
+                      p1: { x: 1, y: 2 }, p2: { x: 4, y: 5 },
+                      m1: 2, c1: 1, m2: 1, c2: -3,
+                      verticalMode: false, testX: 0,
+                      mWater: 20, cWater: 100, timeT: 2
+                    })}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700"
+                  >
+                    Reset Posisi
+                  </button>
+                </div>
+
+                {/* Pada HP, tampilkan Equation Controller langsung di bawah Kota 3D */}
+                <div className="lg:hidden bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase text-blue-950">🎛️ Kontrol Persamaan</span>
+                    <span className="text-[11px] font-mono bg-orange-100 text-orange-800 px-2 py-0.5 rounded font-bold">y = mx + c</span>
+                  </div>
+                  {renderEquationControls(activeDistrict, params, setParams, targetTargets)}
+                </div>
+              </div>
+
+              {/* PANEL KANAN (DESKTOP KONTROL + GRAFIK KARTESIUS) */}
+              <div className={`lg:col-span-4 space-y-3 ${mobileTab !== 'math' ? 'hidden lg:block' : ''}`}>
+                <div className="hidden lg:block bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase text-blue-950">🎛️ Equation Controller</span>
+                    <span className="text-[11px] font-mono bg-orange-100 text-orange-800 px-2 py-0.5 rounded font-bold">y = mx + c</span>
+                  </div>
+                  {renderEquationControls(activeDistrict, params, setParams, targetTargets)}
+                </div>
+
+                <DynamicMathGraph district={activeDistrict} params={params} targetTargets={targetTargets} />
+
+                {/* Di tab Grafik HP, tampilkan juga kontrol agar bisa geser sambil lihat grafik */}
+                <div className="lg:hidden bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2.5">
+                  <div className="text-xs font-extrabold uppercase text-blue-950">🎛️ Ubah Nilai Parameter</div>
+                  {renderEquationControls(activeDistrict, params, setParams, targetTargets)}
+                </div>
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // MISSION JOURNAL
+      // ==========================================
+      if (page === 'journal') {
+        return (
+          <div className="min-h-screen flex flex-col">
+            <TopNav />
+            <main className="max-w-4xl w-full mx-auto p-3.5 sm:p-6 space-y-4">
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <h2 className="text-lg sm:text-2xl font-extrabold text-blue-950">Mission Journal (LKPD Digital)</h2>
+                <p className="text-xs text-slate-600 mt-0.5">Catatan eksperimen otomatis ikut terlampir di PDF laporan guru.</p>
+              </div>
+              <div className="space-y-3">
+                {DISTRICTS.map((d) => {
+                  const entry = journalEntries[d.id] || { observation: '', conclusion: '', experiments: [] };
+                  return (
+                    <div key={d.id} className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm sm:text-base font-extrabold text-blue-950">{d.number}. {d.title}</h3>
+                        <span className="text-xs font-bold text-emerald-600">{completedDistricts.includes(d.id) ? '✓ Tuntas' : 'Proses'}</span>
+                      </div>
+                      {(entry.experiments || []).length > 0 && (
+                        <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] font-mono space-y-1">
+                          {entry.experiments.map((ex) => <div key={ex.id}>[{ex.time}] {ex.detail}</div>)}
+                        </div>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Hasil Pengamatan:</label>
+                          <textarea rows="2" value={entry.observation}
+                            onChange={(e) => setJournalEntries({ ...journalEntries, [d.id]: { ...entry, observation: e.target.value } })}
+                            className="w-full p-2.5 rounded-xl border border-slate-300" placeholder="Hasil pengamatan..." />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Kesimpulan Konsep:</label>
+                          <textarea rows="2" value={entry.conclusion}
+                            onChange={(e) => setJournalEntries({ ...journalEntries, [d.id]: { ...entry, conclusion: e.target.value } })}
+                            className="w-full p-2.5 rounded-xl border border-slate-300" placeholder="Rumus/aturan..." />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // EVALUASI (15 SOAL — AUTO DOWNLOAD PDF TERKUNCI DI HP + KIRIM WA)
+      // ==========================================
+      if (page === 'evaluation') {
+        return (
+          <div className="min-h-screen flex flex-col">
+            <TopNav />
+            <ChangePasswordModal />
+            <main className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 space-y-4">
+              <div className="bg-blue-950 text-white rounded-2xl p-4 sm:p-6 space-y-1.5">
+                <h2 className="text-lg sm:text-2xl font-extrabold">Evaluasi Akhir (15 Soal)</h2>
+                <p className="text-xs sm:text-sm text-sky-200">
+                  Jawaban hanya dapat diisi <strong>1 KALI</strong>. Saat dikumpulkan, file PDF laporan terkunci otomatis terunduh ke HP lalu WhatsApp Guru terbuka.
+                </p>
+              </div>
+
+              {submitted ? (
+                <div className="bg-white rounded-2xl p-5 sm:p-8 border-2 border-emerald-500 shadow-md text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl mx-auto font-extrabold">✓</div>
+                  <h3 className="text-xl font-extrabold text-blue-950">Jawaban Berhasil Dikumpulkan!</h3>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Terima kasih, <strong>{studentProfile.name || 'Siswa'}</strong> ({studentProfile.className}). File PDF laporan terkunci telah dibuat untuk dikirim ke WA Guru (<strong>{studentProfile.teacherWa}</strong>).
+                  </p>
+
+                  {pdfDownloadStatus && (
+                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold p-3 rounded-xl">
+                      🔒 {pdfDownloadStatus}
+                    </div>
+                  )}
+
+                  <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-xl text-xs text-amber-950 text-left space-y-1">
+                    <div className="font-extrabold">📌 Cara Melampirkan PDF di WhatsApp HP:</div>
+                    <div>1. File PDF terkunci kata sandi guru telah tersimpan di folder <strong>Download</strong> HP kamu (tidak perlu dibuka).</div>
+                    <div>2. Tekan tombol hijau <strong>"Buka WhatsApp Guru"</strong>, lalu klik ikon penjepit kertas (📎) → <strong>Dokumen</strong> → pilih file <strong>Report-Guru-...pdf</strong>.</div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row justify-center gap-2.5 pt-1">
+                    <button
+                      onClick={() => generateTeacherPDF(evalResult, answers)}
+                      className="w-full sm:w-auto bg-blue-900 active:bg-blue-950 text-white font-bold px-5 py-3.5 rounded-xl text-xs sm:text-sm shadow"
+                    >
+                      ⬇ Unduh Ulang PDF Laporan
+                    </button>
+                    <button
+                      onClick={() => sendReportToTeacherWA(true, evalResult)}
+                      className="w-full sm:w-auto bg-emerald-600 active:bg-emerald-700 text-white font-bold px-6 py-3.5 rounded-xl text-xs sm:text-sm shadow"
+                    >
+                      📲 Buka WhatsApp Guru
+                    </button>
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap justify-center gap-4">
+                    <button onClick={handleOpenChangePassModal} className="text-xs text-blue-700 font-semibold underline">🔑 Ganti Sandi Guru</button>
+                    <button onClick={handleResetTeacherTest} className="text-xs text-slate-400 font-semibold underline">🔄 Reset Uji Coba (Guru)</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap Siswa *</label>
+                      <input type="text" value={studentProfile.name} onChange={(e) => setStudentProfile({ ...studentProfile, name: e.target.value })} placeholder="Nama lengkap..." className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Kelas *</label>
+                      <input type="text" value={studentProfile.className} onChange={(e) => setStudentProfile({ ...studentProfile, className: e.target.value })} placeholder="Contoh: VIII-A" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Nomor WA Guru (628...) *</label>
+                      <input type="tel" value={studentProfile.teacherWa} onChange={(e) => setStudentProfile({ ...studentProfile, teacherWa: e.target.value })} placeholder="6281234567890" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-semibold" />
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {EVALUATION_QUESTIONS.map((q, idx) => {
+                      const userAns = answers[q.id];
+                      return (
+                        <div key={q.id} className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                          <span className="text-[11px] font-bold bg-blue-50 text-blue-800 px-2.5 py-0.5 rounded">Soal {idx + 1} • {q.category}</span>
+                          <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed">{q.question}</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {q.options.map((opt, oIdx) => {
+                              const btnStyle = userAns === oIdx
+                                ? 'border-blue-600 bg-blue-50 text-blue-950 font-bold'
+                                : 'border-slate-200 text-slate-700';
+                              return (
+                                <button
+                                  key={oIdx}
+                                  onClick={() => setAnswers({ ...answers, [q.id]: oIdx })}
+                                  className={`text-left text-xs p-3 rounded-xl border transition ${btnStyle}`}
+                                >
+                                  {String.fromCharCode(65 + oIdx)}. {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    onClick={handleSubmitEval}
+                    className="w-full bg-orange-500 active:bg-orange-600 text-white font-extrabold py-4 rounded-2xl shadow-lg text-sm sm:text-base"
+                  >
+                    Kumpulkan, Unduh PDF & Kirim ke WA Guru →
+                  </button>
+                </>
+              )}
+            </main>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // HALAMAN STATUS PENGIRIMAN
+      // ==========================================
+      return (
+        <div className="min-h-screen flex flex-col">
+          <TopNav />
+          <ChangePasswordModal />
+          <main className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-extrabold text-blue-950">Status Progres & Laporan</h2>
+                <p className="text-xs text-slate-600">Unduh ulang PDF laporan terkunci atau buka WhatsApp Guru dari sini.</p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {submitted && evalResult && (
+                  <>
+                    <button onClick={() => generateTeacherPDF(evalResult, answers)} className="bg-blue-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                      ⬇ Unduh PDF Laporan
+                    </button>
+                    <button onClick={() => sendReportToTeacherWA(true, evalResult)} className="bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                      📲 Buka WA Guru
+                    </button>
+                  </>
+                )}
+                <button onClick={handleOpenChangePassModal} className="bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold px-3.5 py-2.5 rounded-xl">
+                  🔑 Ganti Sandi Guru
+                </button>
+                <button onClick={handleResetTeacherTest} className="bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2.5 rounded-xl">
+                  🔄 Reset Uji Coba
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-500">Kawasan Tuntas</div>
+                  <div className="text-xl font-extrabold text-blue-950 mt-0.5">{completedDistricts.length} / 6</div>
+                </div>
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-500">Status Evaluasi</div>
+                  <div className="text-sm font-extrabold text-emerald-600 mt-1">{submitted ? 'Terkumpul & Terkunci' : 'Belum Dikerjakan'}</div>
+                </div>
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-500">Tujuan Laporan</div>
+                  <div className="text-xs font-mono font-bold text-slate-800 mt-1">WA: {studentProfile.teacherWa}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 space-y-2">
+              <h3 className="text-sm font-extrabold text-blue-950">Rincian Kawasan</h3>
+              <div className="divide-y divide-slate-100">
+                {DISTRICTS.map((d) => {
+                  const done = completedDistricts.includes(d.id);
+                  const hasNote = Boolean(journalEntries[d.id]?.observation);
+                  return (
+                    <div key={d.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-900">{d.number}. {d.title}</span>
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold shrink-0">
+                        <span className={`px-2 py-0.5 rounded ${hasNote ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'}`}>{hasNote ? 'Jurnal ✓' : 'Kosong'}</span>
+                        <span className={`px-2 py-0.5 rounded ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{done ? 'Tuntas' : 'Proses'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    // ==========================================
+    // HELPER KONTROL PERSAMAAN (TOMBOL +/- BESAR UNTUK JARI DI HP)
+    // ==========================================
+    function renderEquationControls(activeDistrict, params, setParams, targetTargets) {
+      if (activeDistrict.id === 'coordinate-plaza') {
+        return (
+          <div className="space-y-2">
+            {params.buildings.map((b, idx) => {
+              const matched = b.x === targetTargets[idx].x && b.y === targetTargets[idx].y;
+              const updateCoord = (axis, delta) => {
+                const next = [...params.buildings];
+                const newVal = Math.max(-7, Math.min(7, b[axis] + delta));
+                next[idx] = { ...b, [axis]: newVal };
+                setParams({ ...params, buildings: next });
+              };
+              return (
+                <div key={b.label} className={`p-2.5 rounded-xl border text-xs ${matched ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex justify-between font-bold mb-1.5">
+                    <span>{b.label}. {b.name} {matched && '✓'}</span>
+                    <span className="font-mono text-blue-700">({b.x}, {b.y})</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between bg-white px-2 py-1 rounded-lg border">
+                      <span className="font-bold text-slate-500">X:</span>
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => updateCoord('x', -1)} className="w-7 h-7 rounded bg-slate-100 active:bg-slate-300 font-extrabold">−</button>
+                        <span className="w-5 text-center font-bold text-blue-950">{b.x}</span>
+                        <button onClick={() => updateCoord('x', 1)} className="w-7 h-7 rounded bg-slate-100 active:bg-slate-300 font-extrabold">+</button>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between bg-white px-2 py-1 rounded-lg border">
+                      <span className="font-bold text-slate-500">Y:</span>
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => updateCoord('y', -1)} className="w-7 h-7 rounded bg-slate-100 active:bg-slate-300 font-extrabold">−</button>
+                        <span className="w-5 text-center font-bold text-blue-950">{b.y}</span>
+                        <button onClick={() => updateCoord('y', 1)} className="w-7 h-7 rounded bg-slate-100 active:bg-slate-300 font-extrabold">+</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      if (activeDistrict.id === 'gradient-boulevard') {
+        const dx = params.p2.x - params.p1.x;
+        const dy = params.p2.y - params.p1.y;
+        const isVert = dx === 0;
+        const mVal = isVert ? null : dy / dx;
+        const cVal = isVert ? null : params.p1.y - mVal * params.p1.x;
+        const shiftPt = (ptKey, axis, delta) => {
+          const cur = params[ptKey][axis];
+          setParams({ ...params, [ptKey]: { ...params[ptKey], [axis]: Math.max(-6, Math.min(6, cur + delta)) } });
+        };
+        return (
+          <div className="space-y-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-200 space-y-1.5">
+                <div className="font-bold text-blue-950">Titik A ({params.p1.x}, {params.p1.y})</div>
+                <div className="flex justify-between gap-1">
+                  <div className="flex items-center gap-1 bg-white px-1.5 py-1 rounded border">
+                    <span>x₁:</span>
+                    <button onClick={() => shiftPt('p1', 'x', -1)} className="w-6 h-6 bg-slate-100 rounded font-bold">−</button>
+                    <span className="w-4 text-center font-bold">{params.p1.x}</span>
+                    <button onClick={() => shiftPt('p1', 'x', 1)} className="w-6 h-6 bg-slate-100 rounded font-bold">+</button>
+                  </div>
+                  <div className="flex items-center gap-1 bg-white px-1.5 py-1 rounded border">
+                    <span>y₁:</span>
+                    <button onClick={() => shiftPt('p1', 'y', -1)} className="w-6 h-6 bg-slate-100 rounded font-bold">−</button>
+                    <span className="w-4 text-center font-bold">{params.p1.y}</span>
+                    <button onClick={() => shiftPt('p1', 'y', 1)} className="w-6 h-6 bg-slate-100 rounded font-bold">+</button>
+                  </div>
+                </div>
+              </div>
+              <div className="p-2.5 bg-orange-50 rounded-xl border border-orange-200 space-y-1.5">
+                <div className="font-bold text-orange-950">Titik B ({params.p2.x}, {params.p2.y})</div>
+                <div className="flex justify-between gap-1">
+                  <div className="flex items-center gap-1 bg-white px-1.5 py-1 rounded border">
+                    <span>x₂:</span>
+                    <button onClick={() => shiftPt('p2', 'x', -1)} className="w-6 h-6 bg-slate-100 rounded font-bold">−</button>
+                    <span className="w-4 text-center font-bold">{params.p2.x}</span>
+                    <button onClick={() => shiftPt('p2', 'x', 1)} className="w-6 h-6 bg-slate-100 rounded font-bold">+</button>
+                  </div>
+                  <div className="flex items-center gap-1 bg-white px-1.5 py-1 rounded border">
+                    <span>y₂:</span>
+                    <button onClick={() => shiftPt('p2', 'y', -1)} className="w-6 h-6 bg-slate-100 rounded font-bold">−</button>
+                    <span className="w-4 text-center font-bold">{params.p2.y}</span>
+                    <button onClick={() => shiftPt('p2', 'y', 1)} className="w-6 h-6 bg-slate-100 rounded font-bold">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-slate-900 text-white p-2.5 rounded-xl font-mono space-y-1">
+              <div>Δx = {dx} | Δy = {dy}</div>
+              <div className="text-sky-400 font-bold">Gradien (m) = {isVert ? 'Tak Terdefinisi' : Number.isInteger(mVal) ? mVal : mVal.toFixed(2)}</div>
+              {!isVert && (
+                <div className="text-emerald-400 text-[11px]">
+                  Persamaan: y = {Number.isInteger(mVal) ? mVal : mVal.toFixed(2)}x {cVal >= 0 ? `+ ${cVal.toFixed(1)}` : `- ${Math.abs(cVal).toFixed(1)}`}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      if (activeDistrict.id === 'parallel-district') {
+        return (
+          <div className="space-y-2.5 text-xs">
+            <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-200 space-y-1.5">
+              <div className="font-bold text-blue-950 flex justify-between">
+                <span>Jalan 1:</span>
+                <span className="font-mono">y = {params.m1}x {params.c1 >= 0 ? `+ ${params.c1}` : params.c1}</span>
+              </div>
+              <input type="range" min="-4" max="4" step="0.5" value={params.m1} onChange={(e) => setParams({ ...params, m1: Number(e.target.value) })} className="w-full h-2 accent-blue-900" />
+              <input type="range" min="-5" max="5" step="1" value={params.c1} onChange={(e) => setParams({ ...params, c1: Number(e.target.value) })} className="w-full h-2 accent-blue-700" />
+            </div>
+            <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 space-y-1.5">
+              <div className="font-bold text-emerald-950 flex justify-between">
+                <span>Jalan 2:</span>
+                <span className="font-mono">y = {params.m2}x {params.c2 >= 0 ? `+ ${params.c2}` : params.c2}</span>
+              </div>
+              <input type="range" min="-4" max="4" step="0.5" value={params.m2} onChange={(e) => setParams({ ...params, m2: Number(e.target.value) })} className="w-full h-2 accent-emerald-700" />
+              <input type="range" min="-5" max="5" step="1" value={params.c2} onChange={(e) => setParams({ ...params, c2: Number(e.target.value) })} className="w-full h-2 accent-emerald-600" />
+            </div>
+            <div className={`p-2 rounded-xl text-center font-bold ${params.m1 === params.m2 ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
+              {params.m1 === params.m2 ? '✓ SEJAJAR (m₁ = m₂)' : `m₁ (${params.m1}) ≠ m₂ (${params.m2})`}
+            </div>
+          </div>
+        );
+      }
+
+      if (activeDistrict.id === 'intersection-city') {
+        return (
+          <div className="space-y-2.5 text-xs">
+            <label className="flex items-center justify-between bg-slate-100 p-2.5 rounded-xl font-bold cursor-pointer">
+              <span>Uji Garis Vertikal & Horizontal</span>
+              <input type="checkbox" checked={params.verticalMode} onChange={(e) => setParams({ ...params, verticalMode: e.target.checked })} className="w-4 h-4" />
+            </label>
+            {!params.verticalMode && (
+              <>
+                <div>
+                  <div className="flex justify-between font-bold text-blue-950 mb-1"><span>Gradien Jalan 1 (m₁):</span><span>{params.m1}</span></div>
+                  <input type="range" min="-4" max="4" step="0.25" value={params.m1} onChange={(e) => setParams({ ...params, m1: Number(e.target.value) || 0.25 })} className="w-full h-2 accent-blue-900" />
+                </div>
+                <div>
+                  <div className="flex justify-between font-bold text-orange-700 mb-1"><span>Gradien Jalan 2 (m₂):</span><span>{params.m2}</span></div>
+                  <input type="range" min="-4" max="4" step="0.25" value={params.m2} onChange={(e) => setParams({ ...params, m2: Number(e.target.value) })} className="w-full h-2 accent-orange-600" />
+                </div>
+                <div className="bg-slate-900 text-white p-2.5 rounded-xl font-mono">
+                  <div>m₁ × m₂ = {(params.m1 * params.m2).toFixed(2)}</div>
+                  <div className={Math.abs(params.m1 * params.m2 + 1) < 0.05 ? 'text-emerald-400 font-bold' : 'text-amber-300'}>
+                    {Math.abs(params.m1 * params.m2 + 1) < 0.05 ? '✓ SUDUT SIKU-SIKU 90°' : 'Target Perkalian: -1'}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      }
+
+      if (activeDistrict.id === 'function-park') {
+        return (
+          <div className="space-y-2.5 text-xs">
+            <div className="flex justify-between font-bold"><span>Titik Uji x:</span><span>x = {params.testX}</span></div>
+            <input type="range" min="-3" max="3" step="1" value={params.testX} onChange={(e) => setParams({ ...params, testX: Number(e.target.value) })} className="w-full h-2 accent-sky-600" />
+            <table className="w-full text-center border border-slate-200 text-[11px]">
+              <thead className="bg-slate-100 font-bold">
+                <tr><th className="border p-1">x</th><th className="border p-1 text-emerald-700">y = 2x + 1</th><th className="border p-1 text-orange-600">y = x²</th></tr>
+              </thead>
+              <tbody>
+                {[-2, -1, 0, 1, 2, 3].map((v) => (
+                  <tr key={v} className={v === params.testX ? 'bg-sky-100 font-bold' : ''}>
+                    <td className="border p-1">{v}</td><td className="border p-1">{2 * v + 1}</td><td className="border p-1">{v * v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
+      return (
+        <div className="space-y-2.5 text-xs">
+          <div className="bg-blue-950 text-white p-2 rounded-xl font-mono text-center font-bold">
+            V(t) = {params.mWater}t + {params.cWater}
+          </div>
+          <div>
+            <div className="flex justify-between font-bold mb-1"><span>Waktu t (menit):</span><span className="text-orange-600">{params.timeT} menit</span></div>
+            <input type="range" min="0" max="15" step="1" value={params.timeT} onChange={(e) => setParams({ ...params, timeT: Number(e.target.value) })} className="w-full h-2 accent-orange-500" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="font-semibold block mb-1">Debit m (L/mnt):</label>
+              <input type="number" min="5" max="40" step="5" value={params.mWater} onChange={(e) => setParams({ ...params, mWater: Number(e.target.value) })} className="w-full p-1.5 border rounded-lg font-bold" />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Awal c (Liter):</label>
+              <input type="number" min="0" max="200" step="20" value={params.cWater} onChange={(e) => setParams({ ...params, cWater: Number(e.target.value) })} className="w-full p-1.5 border rounded-lg font-bold" />
+            </div>
+          </div>
+          <div className="bg-sky-50 border border-sky-200 p-2.5 rounded-xl flex justify-between items-center">
+            <span className="font-bold text-blue-950">Volume Tangki:</span>
+            <span className="text-base font-extrabold text-sky-700">{params.mWater * params.timeT + params.cWater} Liter</span>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
